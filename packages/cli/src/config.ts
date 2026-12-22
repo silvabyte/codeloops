@@ -4,7 +4,25 @@ import { dirname, join } from "node:path"
 
 export type Env = Readonly<Record<string, string | undefined>>
 
+/** One connection: a server, a tenant, a user, and their API keys. */
+export interface Profile {
+  readonly url: string
+  readonly tenant: string
+  readonly user: string
+  /** The user's own API key. */
+  readonly token: string
+  /** Per-agent API keys, so each agent can be revoked on its own. */
+  readonly agents?: Readonly<Record<string, string>>
+}
+
+/**
+ * The client config file. Profiles are keyed by tenant; current is the one
+ * used when neither --tenant nor CODELOOPS_TENANT picks another. url, token,
+ * and agent at the top level are the pre-profile format and still work.
+ */
 export interface ClientConfig {
+  readonly current?: string
+  readonly profiles?: Readonly<Record<string, Profile>>
   readonly url?: string
   readonly token?: string
   readonly agent?: string
@@ -38,16 +56,72 @@ export const writeConfig = async (env: Env, config: ClientConfig): Promise<strin
   return path
 }
 
+/** Add or replace the profile for profile.tenant and make it current. */
+export const saveProfile = async (env: Env, profile: Profile): Promise<string> => {
+  const config = await readConfig(env)
+  return writeConfig(env, {
+    ...config,
+    current: profile.tenant,
+    profiles: { ...config.profiles, [profile.tenant]: profile },
+  })
+}
+
+/** Drop a profile. current is cleared when it pointed at it. */
+export const removeProfile = async (env: Env, tenant: string): Promise<string> => {
+  const { current, profiles: all, ...rest } = await readConfig(env)
+  const { [tenant]: _removed, ...profiles } = all ?? {}
+  return writeConfig(env, { ...rest, ...(current === tenant ? {} : { current }), profiles })
+}
+
 /** First value that is set and not empty. An empty variable counts as unset. */
-const pick = (...values: ReadonlyArray<string | undefined>): string | undefined =>
+export const pick = (...values: ReadonlyArray<string | undefined>): string | undefined =>
   values.find((value) => value !== undefined && value !== "")
 
-/** Flags beat environment, environment beats the config file. */
-export const resolveClient = async (env: Env, flags: { url?: string; token?: string; agent?: string }) => {
+export class NotConnected extends Error {}
+
+export interface ResolvedClient {
+  readonly url: string
+  readonly token: string | undefined
+  readonly agent: string | undefined
+  readonly profile: Profile | undefined
+}
+
+/**
+ * Flags beat environment, environment beats the config file. The profile is
+ * picked by --tenant, CODELOOPS_TENANT, then current. Its keys are only sent
+ * to the profile's own server, and an agent's own key wins over the user key.
+ */
+export const resolveClient = async (
+  env: Env,
+  flags: { url?: string; token?: string; agent?: string; tenant?: string },
+): Promise<ResolvedClient> => {
   const file = await readConfig(env)
+  const agent = pick(flags.agent, env.CODELOOPS_AGENT, file.agent)
+  const explicitToken = pick(flags.token, env.CODELOOPS_TOKEN)
+  const explicitUrl = pick(flags.url, env.CODELOOPS_URL)
+  const chosen = pick(flags.tenant, env.CODELOOPS_TENANT)
+  const name = chosen ?? file.current
+  const profile = name === undefined ? undefined : file.profiles?.[name]
+  if (chosen !== undefined && profile === undefined && explicitToken === undefined) {
+    throw new NotConnected(
+      `not connected to tenant ${chosen}. Run: codeloops connect --tenant ${chosen} --user <you>${agent === undefined ? "" : ` --agent ${agent}`}`,
+    )
+  }
+  if (profile !== undefined) {
+    const url = explicitUrl ?? profile.url
+    const own = url === profile.url
+    const agentKey = agent === undefined ? undefined : profile.agents?.[agent]
+    return {
+      url,
+      token: explicitToken ?? (own ? pick(agentKey, profile.token) : undefined),
+      agent,
+      profile,
+    }
+  }
   return {
-    url: pick(flags.url, env.CODELOOPS_URL, file.url) ?? DEFAULT_URL,
-    token: pick(flags.token, env.CODELOOPS_TOKEN, file.token),
-    agent: pick(flags.agent, env.CODELOOPS_AGENT, file.agent),
+    url: pick(explicitUrl, file.url) ?? DEFAULT_URL,
+    token: pick(explicitToken, file.token),
+    agent,
+    profile: undefined,
   }
 }

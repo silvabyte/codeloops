@@ -67,6 +67,13 @@ describe("OpenAPI generation", () => {
         "POST /v1/query sessions.query",
         "GET /v1/users users.list",
         "POST /v1/users users.create",
+        "POST /v1/invites users.invite",
+        "POST /v1/signup auth.signup",
+        "POST /v1/login auth.login",
+        "GET /v1/keys account.keys",
+        "POST /v1/keys account.createKey",
+        "POST /v1/keys/{id}/revoke account.revokeKey",
+        "POST /v1/me/password account.setPassword",
       ].sort(),
     )
   })
@@ -78,9 +85,13 @@ describe("OpenAPI generation", () => {
     }
   })
 
-  test("all /v1 operations require bearer auth and document 401", () => {
+  test("signup and login are public; every other /v1 operation requires an API key and documents 401", () => {
+    const pub = ["/v1/signup", "/v1/login"]
+    for (const path of pub) {
+      expect(spec.paths[path]?.post?.security ?? []).toEqual([])
+    }
     for (const [path, methods] of Object.entries(spec.paths)) {
-      if (!path.startsWith("/v1")) {
+      if (!path.startsWith("/v1") || pub.includes(path)) {
         continue
       }
       for (const op of Object.values(methods)) {
@@ -91,7 +102,19 @@ describe("OpenAPI generation", () => {
   })
 
   test("domain schemas are named components", () => {
-    for (const name of ["Session", "Entry", "NewEntry", "Pickup", "Handoff", "QueryRequest", "Principal"]) {
+    for (const name of [
+      "Session",
+      "Entry",
+      "NewEntry",
+      "Pickup",
+      "Handoff",
+      "QueryRequest",
+      "Principal",
+      "Signup",
+      "Login",
+      "ApiKey",
+      "Invite",
+    ]) {
       expect(spec.components.schemas[name]).toBeDefined()
     }
   })

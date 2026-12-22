@@ -150,7 +150,7 @@ describe("user management", () => {
     expect(issued).toMatchObject({ tenant: "acme", user: "dave", role: "member" })
 
     const me = await server.call("GET", "/v1/me", { token: issued.token })
-    expect(me.body).toEqual({ tenant: "acme", user: "dave", role: "member", agent: "codex" })
+    expect(me.body).toMatchObject({ tenant: "acme", user: "dave", role: "member", agent: "codex" })
 
     const duplicate = await server.call("POST", "/v1/users", { token: acmeAdmin, body: { user: "dave" } })
     expect(duplicate.status).toBe(409)
@@ -162,7 +162,7 @@ describe("user management", () => {
   test("revoked tokens stop working immediately; tokens are stored only as hashes", async () => {
     const issued = await server.services.directory.issueToken("acme", "bob", "cursor")
     expect((await server.call("GET", "/v1/me", { token: issued.token })).status).toBe(200)
-    await server.services.directory.revokeToken(issued.tokenId)
+    await server.services.directory.revokeToken(issued.keyId)
     expect((await server.call("GET", "/v1/me", { token: issued.token })).status).toBe(401)
     const raw = await Bun.file(join(server.dataDir, "system", "principals.ndjson")).text()
     expect(raw).not.toContain(issued.token)

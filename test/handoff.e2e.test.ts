@@ -269,4 +269,20 @@ describe("cross-agent handoff", () => {
       expect((await rest("GET", `/v1/sessions/${sessionId}`, undefined, bearer)).status).toBe(404)
     }
   })
+
+  test("7. Another agent connects itself with no secret and picks up the same session", async () => {
+    const connect = await runCli(
+      ["connect", "--tenant", "personal", "--user", "mat", "--agent", "cursor", "--json"],
+      env,
+    )
+    expect(connect.code).toBe(0)
+    expect(JSON.parse(connect.stdout)).toMatchObject({
+      tenant: "personal",
+      user: "mat",
+      agent: "cursor",
+      via: "saved login",
+    })
+    const picked = await runCli(["pickup", sessionId, "--json"], { ...env, CODELOOPS_AGENT: "cursor" })
+    expect((JSON.parse(picked.stdout) as Pickup).session.id).toBe(sessionId)
+  })
 })

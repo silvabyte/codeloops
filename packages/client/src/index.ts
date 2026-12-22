@@ -10,13 +10,17 @@ import { createClient, createConfig } from "./generated/client/index.ts"
 import * as sdk from "./generated/sdk.gen.ts"
 import type {
   AppendEntries,
+  CreateInvite,
+  CreateKey,
   CreateSession,
   CreateUser,
   FindAndPickup,
   HandoffRequest,
+  Login,
   PickupRequest,
   QueryRequest,
   SessionsListData,
+  Signup,
   UpdateSession,
 } from "./generated/types.gen.ts"
 
@@ -40,6 +44,7 @@ export class CodeLoopsError extends Error {
 
 export interface ClientOptions {
   readonly baseUrl: string
+  /** API key, sent as a bearer token. signup and login work without one. */
   readonly token?: string
   /** Swap the transport, for example to call an in-process handler in tests. */
   readonly fetch?: typeof fetch
@@ -84,6 +89,8 @@ export const createCodeLoopsClient = (options: ClientOptions) => {
   return {
     client,
     health: () => unwrap(sdk.systemHealth({ client })),
+    signup: (body: Signup) => unwrap(sdk.authSignup({ client, body })),
+    login: (body: Login) => unwrap(sdk.authLogin({ client, body })),
     me: () => unwrap(sdk.sessionsMe({ client })),
     create: (body: CreateSession) => unwrap(sdk.sessionsCreate({ client, body })),
     list: (query: ListQuery = {}) => unwrap(sdk.sessionsList({ client, query: numbers(query) })),
@@ -99,6 +106,13 @@ export const createCodeLoopsClient = (options: ClientOptions) => {
     query: (body: QueryRequest) => unwrap(sdk.sessionsQuery({ client, body })),
     listUsers: () => unwrap(sdk.usersList({ client })),
     createUser: (body: CreateUser) => unwrap(sdk.usersCreate({ client, body })),
+    invite: (body: CreateInvite = {}) => unwrap(sdk.usersInvite({ client, body })),
+    keys: () => unwrap(sdk.accountKeys({ client })),
+    createKey: (body: CreateKey = {}) => unwrap(sdk.accountCreateKey({ client, body })),
+    revokeKey: (id: string) => unwrap(sdk.accountRevokeKey({ client, path: { id } })),
+    setPassword: async (password: string): Promise<void> => {
+      await unwrap(sdk.accountSetPassword({ client, body: { password } }))
+    },
   }
 }
 

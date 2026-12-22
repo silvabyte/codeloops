@@ -1,20 +1,14 @@
 import { readFile } from "node:fs/promises"
-import { parseArgs } from "node:util"
-import { type CodeLoopsClient, CodeLoopsError, createCodeLoopsClient, type Session } from "@codeloops/client"
+import { type CodeLoopsClient, CodeLoopsError, type Session } from "@codeloops/client"
 import { Directory, Layout, serve } from "@codeloops/server"
 import * as Effect from "effect/Effect"
 
-import { configPath, DEFAULT_URL, defaultDataDir, type Env, resolveClient, writeConfig } from "./config.ts"
+import { accountCommands, invitePrompt } from "./account.ts"
+import { type Context, connect, type Flags, type Io, int, need, parse, print, UsageError } from "./cli-kit.ts"
+import { configPath, defaultDataDir, NotConnected, saveProfile } from "./config.ts"
 import { parseTranscript } from "./transcript.ts"
 
-export interface Io {
-  readonly env: Env
-  readonly out: (text: string) => void
-  readonly err: (text: string) => void
-  readonly stdin: () => Promise<string>
-}
-
-export class UsageError extends Error {}
+export { type Io, UsageError }
 
 const SESSION_ID = /^ses_[0-9a-z]{16,40}$/
 
@@ -22,11 +16,17 @@ const HELP = `codeloops: the session layer for your AI agents
 
 Save a session in one agent, pick it up in another.
 
-Server
-  codeloops init [--tenant T] [--user U] [--url URL] [--data DIR]   create a tenant + admin and save a token
-  codeloops serve [--host H] [--port P] [--data DIR]                run the REST server (docs at /docs)
+Connect (agents start here)
+  codeloops connect --tenant T --user U --agent A [--url URL] [--invite CODE] [--password P]
+                    join tenant T as user U: reuses your saved login, else logs in or signs up,
+                    then issues this agent its own API key and prints agent instructions
+  codeloops signup --tenant T --user U [--password P] [--invite CODE] [--url URL]
+  codeloops login --tenant T --user U --password P [--url URL] | login --token KEY [--url URL]
+  codeloops use T | whoami | logout [--tenant T] | passwd --password P | prompt
+  codeloops keys [list] | keys create [--agent A] | keys revoke KEY_ID
+  codeloops invite [--admin] [--for USER] [--ttl HOURS] [--json]    tenant admins: invite a user or agent
 
-Sessions (REST client)
+Sessions
   codeloops save --title T [--project P] [--summary S] [--tag X]... [--shared]
                  [--file F|-] [--note N] [--to AGENT]               create a session, import a transcript, hand off
   codeloops append ID [TEXT...] [--role R] [--kind K] [--file F|-]  append entries
@@ -37,88 +37,21 @@ Sessions (REST client)
   codeloops entries ID [--after N] [--limit N]
   codeloops update ID [--title T] [--summary S] [--tag X]... [--shared|--private] [--archive|--reopen]
   codeloops query FILTER [--scope sessions|entries|registry] [--session ID]... [--slurp]
-  codeloops whoami | login --url URL --token TOKEN [--agent A] | prompt
 
-Users
+Server
+  codeloops init [--tenant T] [--user U] [--url URL] [--data DIR]   create a tenant + admin locally and connect
+  codeloops serve [--host H] [--port P] [--data DIR] [--signup invite|open]
+                    invite (default): private server, users join by invite code
+                    open: anyone can sign up and create a new tenant
   codeloops users list | users add USER [--admin] [--agent A]        (tenant admins, over REST)
   codeloops admin tenants | admin tenant add T | admin user add T U [--admin] [--agent A]
-  codeloops admin token issue T U [--agent A] | admin token revoke TOKEN_ID     (local, --data DIR)
+  codeloops admin invite T [--admin] [--for USER] | admin key issue T U [--agent A] | admin key revoke KEY_ID
+                                                                     (operator, local --data DIR)
 
-Common flags: --agent NAME (or CODELOOPS_AGENT), --url, --token, --json.
+Common flags: --tenant T (or CODELOOPS_TENANT) picks a connection, --agent NAME (or CODELOOPS_AGENT),
+--url, --token (an API key), --json. Passwords: --password P, --password - (stdin), or CODELOOPS_PASSWORD.
 Config: ${"$"}CODELOOPS_CONFIG or ~/.config/codeloops/config.json. Data: ${"$"}CODELOOPS_DATA or ~/.local/share/codeloops.
 `
-
-const PROMPT = `## CodeLoops (shared session history across agents)
-
-Use the \`codeloops\` CLI to save and resume work across agents (Claude, Codex, Cursor, Grok, ...).
-Set your agent name with --agent or CODELOOPS_AGENT.
-
-- Find earlier work: \`codeloops find "<topic>" [--from claude] [--project xyz]\`
-- Pick a session up with full context: \`codeloops pickup "<topic or session id>" --agent <you>\`
-  Read the printed briefing, then continue the work.
-- Record progress: \`codeloops append <id> --agent <you> --role assistant "<what you did>"\`
-- Before stopping, hand off: \`codeloops handoff <id> --agent <you> --to <next agent> --note "<state, next steps>"\`
-- Save a brand new session: \`codeloops save --agent <you> --title "<title>" --project <p> --note "<handoff note>"\`
-- Ad hoc questions: \`codeloops query '<jq filter>' --scope entries\`
-`
-
-const options = {
-  agent: { type: "string" },
-  url: { type: "string" },
-  token: { type: "string" },
-  json: { type: "boolean" },
-  data: { type: "string" },
-  tenant: { type: "string" },
-  user: { type: "string" },
-  host: { type: "string" },
-  port: { type: "string" },
-  title: { type: "string" },
-  project: { type: "string" },
-  summary: { type: "string" },
-  tag: { type: "string", multiple: true },
-  shared: { type: "boolean" },
-  private: { type: "boolean" },
-  file: { type: "string" },
-  note: { type: "string" },
-  to: { type: "string" },
-  role: { type: "string" },
-  kind: { type: "string" },
-  from: { type: "string" },
-  all: { type: "boolean" },
-  max: { type: "string" },
-  after: { type: "string" },
-  limit: { type: "string" },
-  scope: { type: "string" },
-  session: { type: "string", multiple: true },
-  slurp: { type: "boolean" },
-  archive: { type: "boolean" },
-  reopen: { type: "boolean" },
-  admin: { type: "boolean" },
-  help: { type: "boolean", short: "h" },
-} as const
-
-type Flags = ReturnType<typeof parse>["values"]
-
-const parse = (argv: ReadonlyArray<string>) =>
-  parseArgs({ args: [...argv], options, allowPositionals: true, strict: true })
-
-const int = (value: string | undefined, name: string): number | undefined => {
-  if (value === undefined) {
-    return undefined
-  }
-  const parsed = Number(value)
-  if (!Number.isInteger(parsed) || parsed < 0) {
-    throw new UsageError(`--${name} must be a non-negative integer`)
-  }
-  return parsed
-}
-
-const need = <T>(value: T | undefined, message: string): T => {
-  if (value === undefined || value === "") {
-    throw new UsageError(message)
-  }
-  return value
-}
 
 const line = (session: Session): string => {
   const project = session.project === undefined ? "" : ` [${session.project}]`
@@ -127,34 +60,9 @@ const line = (session: Session): string => {
   return `${session.id}  ${session.updatedAt.slice(0, 16).replace("T", " ")}  ${session.agents.join(",")}${project}  ${session.title}  (${session.entryCount} entries)${handoff}`
 }
 
-interface Context {
-  readonly io: Io
-  readonly flags: Flags
-  readonly args: string[]
-}
-
-const connect = async ({ io, flags }: Context) => {
-  const resolved = await resolveClient(io.env, flags)
-  const client = createCodeLoopsClient({
-    baseUrl: resolved.url,
-    ...(resolved.token === undefined ? {} : { token: resolved.token }),
-  })
-  /** The acting agent: --agent, CODELOOPS_AGENT, config, then the token's agent label. */
-  const agent = async (): Promise<string> => {
-    if (resolved.agent !== undefined) {
-      return resolved.agent
-    }
-    const me = await client.me()
-    return need(me.agent, "say which agent you are: --agent NAME or CODELOOPS_AGENT")
-  }
-  return { client, agent }
-}
-
 /** Entries from a transcript file, or from stdin when file is "-". */
 const loadEntries = async (io: Io, file: string) =>
   file === "-" ? parseTranscript(await io.stdin(), "stdin") : parseTranscript(await readFile(file, "utf8"), file)
-
-const print = (io: Io, value: unknown) => io.out(`${JSON.stringify(value, null, 2)}\n`)
 
 const sessionCommands: Record<string, (ctx: Context) => Promise<void>> = {
   async whoami(ctx) {
@@ -369,19 +277,6 @@ const sessionCommands: Record<string, (ctx: Context) => Promise<void>> = {
     }
     print(io, (await client.listUsers()).users)
   },
-
-  async login({ io, flags }) {
-    const path = await writeConfig(io.env, {
-      url: flags.url ?? DEFAULT_URL,
-      token: need(flags.token, "login needs --token"),
-      ...(flags.agent === undefined ? {} : { agent: flags.agent }),
-    })
-    io.err(`saved ${path}\n`)
-  },
-
-  async prompt({ io }) {
-    io.out(PROMPT)
-  },
 }
 
 const directory = (io: Io, flags: Flags) => new Directory(new Layout(flags.data ?? defaultDataDir(io.env)))
@@ -397,17 +292,31 @@ const adminCommands = async ({ io, flags, args }: Context): Promise<void> => {
     io.err(`created tenant ${a}\n`)
   } else if (noun === "user" && verb === "add") {
     print(io, await dir.createUser(need(a, "tenant required"), need(b, "user required"), role, flags.agent))
-  } else if (noun === "token" && verb === "issue") {
+  } else if (isKey(noun) && verb === "issue") {
     print(io, await dir.issueToken(need(a, "tenant required"), need(b, "user required"), flags.agent))
-  } else if (noun === "token" && verb === "revoke") {
-    await dir.revokeToken(need(a, "token id required"))
+  } else if (isKey(noun) && verb === "revoke") {
+    await dir.revokeToken(need(a, "key id required"))
     io.err(`revoked ${a}\n`)
+  } else if (noun === "invite") {
+    const tenant = need(verb, "admin invite needs a tenant")
+    const invite = await dir.createInvite(tenant, "operator", {
+      role,
+      ...(flags.for === undefined ? {} : { user: flags.for }),
+    })
+    const url = flags.url ?? `http://127.0.0.1:${flags.port ?? "4777"}`
+    print(io, invite)
+    io.err(`\nGive the agent:\n\n${invitePrompt(url, tenant, invite.user, invite.code)}\n`)
   } else {
-    throw new UsageError("admin: tenants | tenant add T | user add T U | token issue T U | token revoke ID")
+    throw new UsageError(
+      "admin: tenants | tenant add T | user add T U | invite T [--for U] | key issue T U | key revoke KEY_ID",
+    )
   }
 }
 
-/** First run: one tenant, one admin user, token saved to the client config. */
+/** "token" is the older name for an API key. */
+const isKey = (noun: string | undefined) => noun === "key" || noun === "token"
+
+/** First run on the server machine: one tenant, one admin user, connection saved as a profile. */
 const init = async ({ io, flags }: Context): Promise<void> => {
   const data = flags.data ?? defaultDataDir(io.env)
   const dir = new Directory(new Layout(data))
@@ -417,11 +326,20 @@ const init = async ({ io, flags }: Context): Promise<void> => {
     await dir.createTenant(tenant)
   }
   const exists = (await dir.listUsers(tenant)).some((u) => u.user === user)
-  const issued = exists
-    ? await dir.issueToken(tenant, user, flags.agent)
-    : await dir.createUser(tenant, user, "admin", flags.agent)
+  const issued = exists ? await dir.issueToken(tenant, user) : await dir.createUser(tenant, user, "admin")
+  const password = flags.password ?? io.env.CODELOOPS_PASSWORD
+  if (password !== undefined && password !== "") {
+    await dir.setPassword(tenant, user, password)
+  }
+  const agentKey = flags.agent === undefined ? undefined : await dir.issueToken(tenant, user, flags.agent)
   const url = flags.url ?? `http://127.0.0.1:${flags.port ?? "4777"}`
-  const path = await writeConfig(io.env, { url, token: issued.token })
+  const path = await saveProfile(io.env, {
+    url,
+    tenant,
+    user,
+    token: issued.token,
+    ...(agentKey === undefined || flags.agent === undefined ? {} : { agents: { [flags.agent]: agentKey.token } }),
+  })
   io.err(
     `data:   ${data}\ntenant: ${tenant}\nuser:   ${user} (${issued.role})\nconfig: ${path}\n\nNext: codeloops serve${flags.data === undefined ? "" : ` --data ${flags.data}`}\n`,
   )
@@ -432,8 +350,12 @@ const init = async ({ io, flags }: Context): Promise<void> => {
 
 const serveCommand = async ({ io, flags }: Context): Promise<void> => {
   const port = int(flags.port ?? io.env.PORT ?? "4777", "port") ?? 4777
+  const signup = flags.signup ?? io.env.CODELOOPS_SIGNUP ?? "invite"
+  if (signup !== "invite" && signup !== "open") {
+    throw new UsageError("--signup must be invite or open")
+  }
   await Effect.runPromise(
-    serve({ dataDir: flags.data ?? defaultDataDir(io.env), hostname: flags.host ?? "127.0.0.1", port }),
+    serve({ dataDir: flags.data ?? defaultDataDir(io.env), hostname: flags.host ?? "127.0.0.1", port, signup }),
   )
 }
 
@@ -459,7 +381,7 @@ export const run = async (argv: ReadonlyArray<string>, io: Io): Promise<number> 
         ? serveCommand
         : command === "admin"
           ? adminCommands
-          : sessionCommands[command]
+          : (sessionCommands[command] ?? accountCommands[command])
   if (handler === undefined) {
     io.err(`unknown command: ${command}\n\n${HELP}`)
     return 2
@@ -468,6 +390,10 @@ export const run = async (argv: ReadonlyArray<string>, io: Io): Promise<number> 
     await handler(ctx)
     return 0
   } catch (error) {
+    if (error instanceof NotConnected) {
+      io.err(`codeloops ${command}: ${error.message}\n`)
+      return 1
+    }
     if (error instanceof UsageError) {
       io.err(`codeloops ${command}: ${error.message}\n`)
       return 2
@@ -475,7 +401,9 @@ export const run = async (argv: ReadonlyArray<string>, io: Io): Promise<number> 
     if (error instanceof CodeLoopsError) {
       io.err(`codeloops ${command}: ${error.message}\n`)
       if (error.status === 401) {
-        io.err(`check your token (codeloops login, or codeloops init). Config: ${configPath(io.env)}\n`)
+        io.err(
+          `check your API key (codeloops connect, codeloops login, or codeloops init). Config: ${configPath(io.env)}\n`,
+        )
       }
       return 1
     }

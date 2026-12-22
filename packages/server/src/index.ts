@@ -1,5 +1,12 @@
 export { renderContext } from "./context.ts"
-export { Directory, hashToken, type IssuedToken, type UserInfo } from "./directory.ts"
+export {
+  Directory,
+  hashToken,
+  type InviteInput,
+  type IssuedToken,
+  type SignupInput,
+  type UserInfo,
+} from "./directory.ts"
 export { routes, type Services } from "./http.ts"
 export { Jq, resolveJq } from "./jq.ts"
 export { Layout } from "./layout.ts"

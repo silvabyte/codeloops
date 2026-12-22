@@ -17,9 +17,13 @@ const sortable = (prefix: string): string => `${prefix}_${Date.now().toString(36
 export const newSessionId = (): string => sortable("ses")
 export const newEntryId = (): string => sortable("ent")
 export const newTokenId = (): string => sortable("tok")
+export const newInviteId = (): string => sortable("inv")
 
 /** Bearer token secret. Only its SHA-256 hash is persisted. */
 export const newTokenSecret = (): string => `cl_${randomBytes(24).toString("base64url")}`
+
+/** Single-use invite code. Only its SHA-256 hash is persisted. */
+export const newInviteSecret = (): string => `clinv_${randomBytes(18).toString("base64url")}`
 
 export const SLUG = /^[a-z0-9][a-z0-9._-]{0,63}$/
 export const SESSION_ID = /^ses_[0-9a-z]{16,40}$/

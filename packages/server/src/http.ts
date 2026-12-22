@@ -6,6 +6,8 @@ import {
   Forbidden,
   InvalidQuery,
   NotFound,
+  RateLimited,
+  type SignupMode,
   Unauthorized,
   VERSION,
 } from "@codeloops/api"
@@ -23,12 +25,15 @@ export interface Services {
   readonly directory: Directory
   readonly sessions: SessionStore
   readonly jq: Jq
+  /** Who may sign up without an operator. See SignupMode in packages/api. */
+  readonly signup: SignupMode
 }
 
-type DomainError = NotFound | Forbidden | Conflict | InvalidQuery
+type DomainError = NotFound | Forbidden | Conflict | InvalidQuery | Unauthorized | RateLimited
 
-const isDomainError = (error: unknown): error is DomainError =>
-  error instanceof NotFound || error instanceof Forbidden || error instanceof Conflict || error instanceof InvalidQuery
+const DOMAIN_ERRORS = [NotFound, Forbidden, Conflict, InvalidQuery, Unauthorized, RateLimited] as const
+
+const isDomainError = (error: unknown): error is DomainError => DOMAIN_ERRORS.some((kind) => error instanceof kind)
 
 /**
  * Bridge the promise based storage core into Effect. Domain errors stay typed
@@ -72,16 +77,56 @@ const authenticationLayer = ({ directory }: Services) =>
         Effect.gen(function* () {
           const caller = yield* Effect.promise(() => directory.authenticate(Redacted.value(credential)))
           if (caller === undefined) {
-            return yield* new Unauthorized({ message: "missing, unknown, or revoked bearer token" })
+            return yield* new Unauthorized({ message: "missing, unknown, or revoked API key" })
           }
           return yield* Effect.provideService(httpEffect, CurrentPrincipal, caller)
         }),
     }),
   )
 
-const systemHandlers = HttpApiBuilder.group(CodeLoopsApi, "system", (handlers) =>
-  handlers.handle("health", () => Effect.succeed({ ok: true, version: VERSION })),
-)
+const systemHandlers = ({ signup }: Services) =>
+  HttpApiBuilder.group(CodeLoopsApi, "system", (handlers) =>
+    handlers.handle("health", () => Effect.succeed({ ok: true, version: VERSION, signup })),
+  )
+
+const authHandlers = ({ directory, signup }: Services) =>
+  HttpApiBuilder.group(CodeLoopsApi, "auth", (handlers) =>
+    handlers
+      .handle("signup", ({ payload }) => lift(() => directory.signup(signup, payload)).pipe(only(Forbidden, Conflict)))
+      .handle("login", ({ payload }) =>
+        lift(() => directory.login(payload.tenant, payload.user, payload.password, payload.agent)).pipe(
+          only(Unauthorized, RateLimited),
+        ),
+      ),
+  )
+
+const accountHandlers = ({ directory }: Services) =>
+  HttpApiBuilder.group(CodeLoopsApi, "account", (handlers) =>
+    handlers
+      .handle("keys", () =>
+        Effect.flatMap(currentPrincipal, (principal) =>
+          lift(() => directory.listKeys(principal)).pipe(
+            Effect.map((keys) => ({ keys })),
+            Effect.orDie,
+          ),
+        ),
+      )
+      .handle("createKey", ({ payload }) =>
+        Effect.flatMap(currentPrincipal, (principal) =>
+          lift(() => directory.issueToken(principal.tenant, principal.user, payload.agent)).pipe(Effect.orDie),
+        ),
+      )
+      .handle("revokeKey", ({ params }) =>
+        Effect.flatMap(currentPrincipal, (principal) =>
+          lift(() => directory.revokeKey(principal, params.id)).pipe(only(NotFound)),
+        ),
+      )
+      .handle("setPassword", ({ payload }) =>
+        Effect.flatMap(currentPrincipal, (principal) =>
+          lift(() => directory.setPassword(principal.tenant, principal.user, payload.password)).pipe(Effect.orDie),
+        ),
+      ),
+  )
 
 const sessionHandlers = ({ sessions, jq }: Services) =>
   HttpApiBuilder.group(CodeLoopsApi, "sessions", (handlers) =>
@@ -173,10 +218,12 @@ const userHandlers = ({ directory }: Services) =>
         Effect.flatMap(adminOnly, (principal) =>
           lift(() =>
             directory.createUser(principal.tenant, payload.user, payload.role ?? "member", payload.agent),
-          ).pipe(
-            Effect.map(({ tenant, user, role, token }) => ({ tenant, user, role, token })),
-            only(Conflict),
-          ),
+          ).pipe(only(Conflict)),
+        ),
+      )
+      .handle("invite", ({ payload }) =>
+        Effect.flatMap(adminOnly, (principal) =>
+          lift(() => directory.createInvite(principal.tenant, principal.user, payload)).pipe(Effect.orDie),
         ),
       ),
   )
@@ -185,7 +232,13 @@ const userHandlers = ({ directory }: Services) =>
 export const routes = (services: Services) =>
   Layer.mergeAll(
     HttpApiBuilder.layer(CodeLoopsApi, { openapiPath: "/openapi.json" }).pipe(
-      Layer.provide([systemHandlers, sessionHandlers(services), userHandlers(services)]),
+      Layer.provide([
+        systemHandlers(services),
+        authHandlers(services),
+        sessionHandlers(services),
+        accountHandlers(services),
+        userHandlers(services),
+      ]),
       Layer.provide(authenticationLayer(services)),
     ),
     HttpApiScalar.layer(CodeLoopsApi, { path: "/docs" }),

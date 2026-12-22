@@ -38,6 +38,7 @@ describe("codeloops CLI", () => {
     expect((await cli(["frobnicate"])).code).toBe(2)
     expect((await cli(["save"])).stderr).toContain("--title")
     expect((await cli(["find", "--bogus"])).code).toBe(2)
+    expect((await cli(["serve", "--signup", "sometimes"])).stderr).toContain("--signup must be invite or open")
   })
 
   test("save from a Claude-style JSONL transcript, then find, show, export, entries", async () => {
@@ -143,7 +144,7 @@ describe("codeloops CLI", () => {
   test("users and admin commands", async () => {
     const added = JSON.parse((await cli(["users", "add", "zoe", "--agent", "codex"])).stdout) as { token: string }
     const whoami = await cli(["whoami"], { CODELOOPS_TOKEN: added.token })
-    expect(JSON.parse(whoami.stdout)).toEqual({ tenant: "acme", user: "zoe", role: "member", agent: "codex" })
+    expect(JSON.parse(whoami.stdout)).toMatchObject({ tenant: "acme", user: "zoe", role: "member", agent: "codex" })
     // The token's agent label is used when no --agent is given.
     const saved = await cli(["save", "--title", "Zoe work", "--json"], {
       CODELOOPS_TOKEN: added.token,
@@ -160,12 +161,12 @@ describe("codeloops CLI", () => {
     // The running server sees the new user without a restart.
     expect((await cli(["whoami"], { CODELOOPS_TOKEN: user.token })).code).toBe(0)
     expect((await cli(["find"], { CODELOOPS_TOKEN: user.token })).stdout).toBe("")
-    const extra = JSON.parse((await cli(["admin", "token", "issue", "initech", "peter", ...data])).stdout)
-    expect((await cli(["admin", "token", "revoke", extra.tokenId, ...data])).code).toBe(0)
+    const extra = JSON.parse((await cli(["admin", "key", "issue", "initech", "peter", ...data])).stdout)
+    expect((await cli(["admin", "key", "revoke", extra.keyId, ...data])).code).toBe(0)
     expect((await cli(["whoami"], { CODELOOPS_TOKEN: extra.token })).code).toBe(1)
   })
 
-  test("init bootstraps a tenant and writes a private config; login overwrites it", async () => {
+  test("init bootstraps a tenant and saves a private profile; login --token adds another", async () => {
     const dir = await tempDir("codeloops-init-")
     const config = join(dir, "config.json")
     const isolated = { HOME: dir, CODELOOPS_CONFIG: config, CODELOOPS_DATA: join(dir, "data"), USER: "Mat.Silva" }
@@ -173,18 +174,24 @@ describe("codeloops CLI", () => {
     expect(first.code).toBe(0)
     const result = JSON.parse(first.stdout) as { tenant: string; user: string; token: string }
     expect(result).toMatchObject({ tenant: "personal", user: "mat.silva" })
-    expect(JSON.parse(await readFile(config, "utf8"))).toEqual({ url: "http://127.0.0.1:4777", token: result.token })
+    expect(JSON.parse(await readFile(config, "utf8"))).toEqual({
+      current: "personal",
+      profiles: {
+        personal: { url: "http://127.0.0.1:4777", tenant: "personal", user: "mat.silva", token: result.token },
+      },
+    })
     expect((await stat(config)).mode & 0o777).toBe(0o600)
-    // Running init again issues a fresh token instead of failing.
+    // Running init again issues a fresh key instead of failing.
     const second = JSON.parse((await runCli(["init", "--json"], isolated)).stdout) as { token: string }
     expect(second.token).not.toBe(result.token)
 
-    await runCli(["login", "--url", "http://example.test", "--token", "cl_x", "--agent", "codex"], isolated)
-    expect(JSON.parse(await readFile(config, "utf8"))).toEqual({
-      url: "http://example.test",
-      token: "cl_x",
-      agent: "codex",
-    })
+    // login --token learns the tenant and user from the server and adds a profile.
+    const key = env.CODELOOPS_TOKEN ?? ""
+    expect((await runCli(["login", "--url", server.url, "--token", key], isolated)).code).toBe(0)
+    const saved = JSON.parse(await readFile(config, "utf8"))
+    expect(saved.current).toBe("acme")
+    expect(Object.keys(saved.profiles).sort()).toEqual(["acme", "personal"])
+    expect(saved.profiles.acme).toEqual({ url: server.url, tenant: "acme", user: "mat", token: key })
     await rm(dir, { recursive: true, force: true })
   })
 

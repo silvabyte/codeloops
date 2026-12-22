@@ -17,8 +17,8 @@ describe("generated client bindings against a live server", () => {
   test("covers every operation end to end", async () => {
     const api = createCodeLoopsClient({ baseUrl: server.url, token })
 
-    expect(await api.health()).toEqual({ ok: true, version: "0.2.0" })
-    expect(await api.me()).toEqual({ tenant: "acme", user: "mat", role: "admin" })
+    expect(await api.health()).toEqual({ ok: true, version: "0.2.0", signup: "invite" })
+    expect(await api.me()).toMatchObject({ tenant: "acme", user: "mat", role: "admin" })
 
     const session = await api.create({
       title: "Client test",
@@ -64,6 +64,35 @@ describe("generated client bindings against a live server", () => {
     const user = await api.createUser({ user: "eve", role: "member" })
     expect(user.token).toStartWith("cl_")
     expect((await api.listUsers()).users.map((u) => u.user)).toEqual(["eve", "mat"])
+  })
+
+  test("accounts: signup by invite, password login, per-agent keys, revoke", async () => {
+    const admin = createCodeLoopsClient({ baseUrl: server.url, token })
+    const invite = await admin.invite({ user: "otto", ttlHours: 1 })
+    expect(invite).toMatchObject({ tenant: "acme", user: "otto", role: "member" })
+
+    const anonymous = createCodeLoopsClient({ baseUrl: server.url })
+    const signed = await anonymous.signup({
+      tenant: "acme",
+      user: "otto",
+      invite: invite.code,
+      password: "otto-password",
+    })
+    expect(signed).toMatchObject({ tenant: "acme", user: "otto", role: "member" })
+
+    const logged = await anonymous.login({ tenant: "acme", user: "otto", password: "otto-password", agent: "codex" })
+    const otto = createCodeLoopsClient({ baseUrl: server.url, token: logged.token })
+    expect(await otto.me()).toMatchObject({ user: "otto", agent: "codex", keyId: logged.keyId })
+
+    const extra = await otto.createKey({ agent: "grok" })
+    expect((await otto.keys()).keys.map((k) => k.id).sort()).toEqual([signed.keyId, logged.keyId, extra.keyId].sort())
+    expect(await otto.revokeKey(extra.keyId)).toMatchObject({ id: extra.keyId, revokedAt: expect.any(String) })
+    await otto.setPassword("a-new-password")
+    expect(
+      await anonymous.login({ tenant: "acme", user: "otto", password: "otto-password" }).catch((e) => e),
+    ).toMatchObject({
+      status: 401,
+    })
   })
 
   test("errors surface as CodeLoopsError with the API error tag and status", async () => {

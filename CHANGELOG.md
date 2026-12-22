@@ -13,6 +13,10 @@ Bun + Effect. The Rust capture service is replaced; see `main` history for it.
 - Cross-agent handoff: `save`, `handoff`, `find`, `pickup`, and `POST /v1/pickup`.
 - jq queries over everything the caller can see, via CLI and REST.
 - Single compiled binary and a Docker image. MIT licensed.
+- Accounts and agent onboarding: `codeloops connect --tenant T --user U --agent A`
+  joins an agent to a tenant in one command. Self-service signup (`invite` or
+  `open` server mode), password login, single-use invites, and per-agent API keys
+  that can be listed and revoked. The CLI keeps one profile per tenant.
 
 ## Session-history main: 2026-09-10
 

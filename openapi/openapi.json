@@ -32,6 +32,112 @@
         }
       }
     },
+    "/v1/signup": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "auth.signup",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "201": {
+            "description": "A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedToken"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Create an account and get an API key. No auth. Without invite, creates a new tenant and makes you its admin (servers in open signup mode only). With an invite code, joins the tenant that issued it.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Signup"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "auth.login",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Exchange tenant, user, and password for a new API key. No auth.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Login"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/v1/me": {
       "get": {
         "tags": [
@@ -46,7 +152,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The caller resolved from the bearer token.",
+            "description": "The caller resolved from the API key. agent is the key's agent label; keyId is the key in use.",
             "content": {
               "application/json": {
                 "schema": {
@@ -66,7 +172,7 @@
             }
           }
         },
-        "description": "Who the bearer token belongs to."
+        "description": "Who the API key belongs to."
       }
     },
     "/v1/sessions": {
@@ -822,6 +928,184 @@
         }
       }
     },
+    "/v1/keys": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "account.keys",
+        "parameters": [],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "KeyList",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Active API keys: your own, or every key in the tenant for tenant admins."
+      },
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "account.createKey",
+        "parameters": [],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Issue another API key for yourself, for example one per agent.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateKey"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/keys/{id}/revoke": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "account.revokeKey",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/KeyId"
+            },
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "API key metadata. The secret is never returned again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Revoke an API key. Members revoke their own keys; tenant admins revoke any key in the tenant."
+      }
+    },
+    "/v1/me/password": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "account.setPassword",
+        "parameters": [],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Set or change your password, so you can log in from a new machine.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPassword"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/v1/users": {
       "get": {
         "tags": [
@@ -880,7 +1164,7 @@
         ],
         "responses": {
           "201": {
-            "description": "The token is shown once. Only its hash is stored.",
+            "description": "A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.",
             "content": {
               "application/json": {
                 "schema": {
@@ -920,12 +1204,69 @@
             }
           }
         },
-        "description": "Tenant admins add users to their own tenant and receive a token for them.",
+        "description": "Tenant admins add users to their own tenant and receive an API key for them.",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CreateUser"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/invites": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "operationId": "users.invite",
+        "parameters": [],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "A single-use invite code. Shown once; only its hash is stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Tenant admins create a single-use invite code. Anyone holding it can sign up into this tenant.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInvite"
               }
             }
           },
@@ -943,25 +1284,6 @@
             "type": "string",
             "enum": [
               "Unauthorized"
-            ]
-          },
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "message"
-        ],
-        "additionalProperties": false
-      },
-      "ConflictEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "Conflict"
             ]
           },
           "message": {
@@ -993,6 +1315,91 @@
         ],
         "additionalProperties": false
       },
+      "Invite": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "$ref": "#/components/schemas/TenantId"
+          },
+          "code": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserId"
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp (UTC)."
+          }
+        },
+        "required": [
+          "tenant",
+          "code",
+          "role",
+          "expiresAt"
+        ],
+        "additionalProperties": false,
+        "description": "A single-use invite code. Shown once; only its hash is stored."
+      },
+      "UserId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "User slug, unique within a tenant."
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "admin",
+          "member"
+        ]
+      },
+      "TenantId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "Tenant slug. Lowercase letters, digits, dot, dash, underscore."
+      },
+      "CreateInvite": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserId"
+          },
+          "ttlHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720
+          }
+        },
+        "additionalProperties": false,
+        "description": "role defaults to member. user pins the invite to one user name. ttlHours defaults to 168 (7 days)."
+      },
+      "ConflictEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "Conflict"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "message"
+        ],
+        "additionalProperties": false
+      },
       "IssuedToken": {
         "type": "object",
         "properties": {
@@ -1005,6 +1412,12 @@
           "role": {
             "$ref": "#/components/schemas/Role"
           },
+          "keyId": {
+            "$ref": "#/components/schemas/KeyId"
+          },
+          "agent": {
+            "$ref": "#/components/schemas/AgentName"
+          },
           "token": {
             "type": "string"
           }
@@ -1013,29 +1426,21 @@
           "tenant",
           "user",
           "role",
+          "keyId",
           "token"
         ],
         "additionalProperties": false,
-        "description": "The token is shown once. Only its hash is stored."
+        "description": "A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored."
       },
-      "Role": {
-        "type": "string",
-        "enum": [
-          "admin",
-          "member"
-        ]
-      },
-      "UserId": {
+      "AgentName": {
         "type": "string",
         "minLength": 1,
         "maxLength": 64,
-        "description": "User slug, unique within a tenant."
+        "description": "Agent or platform that wrote an entry, for example claude, codex, cursor, grok, chatgpt, opencode."
       },
-      "TenantId": {
+      "KeyId": {
         "type": "string",
-        "minLength": 1,
-        "maxLength": 64,
-        "description": "Tenant slug. Lowercase letters, digits, dot, dash, underscore."
+        "description": "API key id. Safe to show and log; the secret is not."
       },
       "CreateUser": {
         "type": "object",
@@ -1054,12 +1459,6 @@
           "user"
         ],
         "additionalProperties": false
-      },
-      "AgentName": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 64,
-        "description": "Agent or platform that wrote an entry, for example claude, codex, cursor, grok, chatgpt, opencode."
       },
       "UserList": {
         "type": "object",
@@ -1101,6 +1500,21 @@
         ],
         "additionalProperties": false
       },
+      "SetPassword": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 200,
+            "description": "At least 8 characters. Stored as an argon2id hash."
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "additionalProperties": false
+      },
       "NotFoundEncoded": {
         "type": "object",
         "properties": {
@@ -1117,6 +1531,64 @@
         "required": [
           "_tag",
           "message"
+        ],
+        "additionalProperties": false
+      },
+      "ApiKey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/KeyId"
+          },
+          "tenant": {
+            "$ref": "#/components/schemas/TenantId"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserId"
+          },
+          "agent": {
+            "$ref": "#/components/schemas/AgentName"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp (UTC)."
+          },
+          "revokedAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp (UTC)."
+          }
+        },
+        "required": [
+          "id",
+          "tenant",
+          "user",
+          "createdAt"
+        ],
+        "additionalProperties": false,
+        "description": "API key metadata. The secret is never returned again."
+      },
+      "CreateKey": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/AgentName"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Issue another API key for the caller, usually one per agent so each can be revoked alone."
+      },
+      "KeyList": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiKey"
+            }
+          }
+        },
+        "required": [
+          "keys"
         ],
         "additionalProperties": false
       },
@@ -1708,6 +2180,9 @@
           },
           "agent": {
             "$ref": "#/components/schemas/AgentName"
+          },
+          "keyId": {
+            "$ref": "#/components/schemas/KeyId"
           }
         },
         "required": [
@@ -1716,7 +2191,82 @@
           "role"
         ],
         "additionalProperties": false,
-        "description": "The caller resolved from the bearer token."
+        "description": "The caller resolved from the API key. agent is the key's agent label; keyId is the key in use."
+      },
+      "RateLimitedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "RateLimited"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "Login": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "$ref": "#/components/schemas/TenantId"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserId"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "agent": {
+            "$ref": "#/components/schemas/AgentName"
+          }
+        },
+        "required": [
+          "tenant",
+          "user",
+          "password"
+        ],
+        "additionalProperties": false,
+        "description": "Exchange a password for a new API key, labeled with agent."
+      },
+      "Signup": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "$ref": "#/components/schemas/TenantId"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserId"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 200,
+            "description": "At least 8 characters. Stored as an argon2id hash."
+          },
+          "invite": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "agent": {
+            "$ref": "#/components/schemas/AgentName"
+          }
+        },
+        "required": [
+          "tenant",
+          "user"
+        ],
+        "additionalProperties": false,
+        "description": "Create an account. Without invite, creates a new tenant (open servers only). With invite, joins the tenant that issued it. agent labels the returned key."
       },
       "Health": {
         "type": "object",
@@ -1726,13 +2276,25 @@
           },
           "version": {
             "type": "string"
+          },
+          "signup": {
+            "$ref": "#/components/schemas/SignupMode"
           }
         },
         "required": [
           "ok",
-          "version"
+          "version",
+          "signup"
         ],
         "additionalProperties": false
+      },
+      "SignupMode": {
+        "type": "string",
+        "enum": [
+          "open",
+          "invite"
+        ],
+        "description": "open: anyone can create a new tenant and becomes its admin. invite: signup needs an invite code. In both modes, joining an existing tenant needs an invite from one of its admins."
       }
     },
     "securitySchemes": {
@@ -1748,7 +2310,13 @@
       "name": "system"
     },
     {
+      "name": "auth"
+    },
+    {
       "name": "sessions"
+    },
+    {
+      "name": "account"
     },
     {
       "name": "users"

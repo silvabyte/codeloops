@@ -1,4 +1,5 @@
 # Self-host CodeLoops: docker build -t codeloops . && docker run -p 4777:4777 -v codeloops:/data codeloops
+# Hosted with self-service signup: add -e CODELOOPS_SIGNUP=open
 FROM oven/bun:1.3.3 AS build
 WORKDIR /src
 COPY package.json bun.lock ./

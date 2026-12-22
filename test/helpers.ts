@@ -22,9 +22,9 @@ export interface TestServer {
 }
 
 /** A real HTTP server on a random port with an isolated data directory. */
-export const startServer = async (): Promise<TestServer> => {
+export const startServer = async (options: { readonly signup?: "open" | "invite" } = {}): Promise<TestServer> => {
   const dataDir = await tempDir()
-  const services = makeServices(dataDir)
+  const services = makeServices(dataDir, options)
   const { handler, dispose } = fetchHandler(services, { quiet: true })
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => handler(request) })
   const url = `http://127.0.0.1:${server.port}`
@@ -63,7 +63,7 @@ export const startServer = async (): Promise<TestServer> => {
   }
 }
 
-/** Create a tenant (if needed) and a user, returning the user's bearer token. */
+/** Create a tenant (if needed) and a user, returning the user's API key. */
 export const addUser = async (
   services: Services,
   tenant: string,

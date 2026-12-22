@@ -22,12 +22,65 @@ git clone https://github.com/silvabyte/codeloops.git && cd codeloops
 bun install && bun run build     # builds one binary: dist/codeloops
 export PATH="$PWD/dist:$PATH"
 
-codeloops init                   # creates your tenant and saves a token
+codeloops init --tenant silvabyte --user mat   # your tenant, you as admin, saved login
 codeloops serve &                # http://127.0.0.1:4777, API docs at /docs
 ```
 
 Prefer Docker? `docker build -t codeloops . && docker run -p 4777:4777 -v codeloops:/data codeloops`
 (then `docker exec` into it for `codeloops admin` commands).
+
+## Connect your agents
+
+Tell any agent with a shell:
+
+> Connect yourself to codeloops for tenant silvabyte as user mat.
+
+The agent runs:
+
+```sh
+codeloops connect --tenant silvabyte --user mat --agent claude
+```
+
+On a machine where you are already logged in, that is all. The agent gets its
+own API key (revocable on its own), joins the tenant's sessions, and prints the
+instructions it needs. On a new machine, add `--password -` (reads stdin) or an
+invite code.
+
+Keep work and side projects apart with one tenant each. Every session, query,
+and key is scoped to a tenant and a user; nothing crosses tenants.
+
+```sh
+codeloops connect --tenant dovenmuehle --user mat --agent claude
+codeloops find --tenant silvabyte "rate limiting"     # or CODELOOPS_TENANT=silvabyte
+codeloops use silvabyte                               # change the default
+```
+
+**Invite a teammate or a cloud agent.** A tenant admin runs:
+
+```sh
+codeloops invite --for alice
+```
+
+That prints one line to paste to the agent:
+
+> Connect yourself to CodeLoops: run `codeloops connect --url http://... --tenant silvabyte --user alice --invite clinv_... --agent <your agent name>`, then follow the instructions it prints.
+
+Invites are single use and expire in 7 days (`--ttl HOURS`, `--admin` for an admin).
+
+**Accounts and keys.** Auth is a plain API key sent as `Authorization: Bearer cl_...`.
+
+```sh
+codeloops passwd --password -      # set a password so you can log in elsewhere
+codeloops login --tenant silvabyte --user mat --password -
+codeloops keys                     # list keys; keys create --agent ci; keys revoke tok_...
+codeloops logout                   # revoke this machine's keys for the tenant
+```
+
+**Private or public server.** `codeloops serve` defaults to `--signup invite`:
+only invited users join, and new tenants come from `codeloops init` or
+`codeloops admin`. A hosted server runs `--signup open` (or `CODELOOPS_SIGNUP=open`):
+anyone can create a new tenant and becomes its admin. In both modes, joining an
+existing tenant needs an invite from one of its admins.
 
 ## Hand off between agents
 
@@ -57,10 +110,11 @@ codeloops handoff ses_... --agent codex --to claude --note "Done. Review the fla
 ```
 
 **Teach every agent once.** Paste the instructions into `AGENTS.md`, `CLAUDE.md`,
-or your Grok or ChatGPT custom instructions:
+or your Grok or ChatGPT custom instructions. In a company repo, run this while
+connected to the company tenant so the instructions pin it:
 
 ```sh
-codeloops prompt >> AGENTS.md
+codeloops prompt --tenant dovenmuehle >> AGENTS.md
 ```
 
 Set `CODELOOPS_AGENT=codex` (and so on) in each agent's environment so you can
@@ -69,7 +123,11 @@ drop `--agent`.
 ## REST, for agents without a shell
 
 ```sh
-TOKEN=$(jq -r .token ~/.config/codeloops/config.json)
+# Sign up with an invite (or a new tenant on an open server), or log in; both return an API key
+curl -s localhost:4777/v1/signup -H 'content-type: application/json' \
+  -d '{"tenant":"silvabyte","user":"alice","invite":"clinv_...","agent":"grok"}'
+TOKEN=$(curl -s localhost:4777/v1/login -H 'content-type: application/json' \
+  -d '{"tenant":"silvabyte","user":"mat","password":"...","agent":"grok"}' | jq -r .token)
 # Grok: "add an entry so I can pick this up in Codex"
 curl -s localhost:4777/v1/sessions/ses_.../handoff -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"agent":"grok","to":"codex","note":"Finish step 3"}'
@@ -92,8 +150,8 @@ jq 'select(.role=="assistant")' ~/.local/share/codeloops/tenants/personal/sessio
 ```
 
 Sessions are never deleted. `codeloops update ID --archive` hides one from default
-listings. Add teammates with `codeloops users add NAME` (they get their own token);
-share a session with `--shared`.
+listings. Sessions are private to you by default; share one with everyone in the
+tenant with `--shared`.
 
 ## Read next
 

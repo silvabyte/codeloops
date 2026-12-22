@@ -55,12 +55,21 @@ export const MessageRole = Schema.Literals(["user", "assistant", "system", "tool
   identifier: "MessageRole",
 })
 
+export const KeyId = Schema.String.check(Schema.isPattern(/^tok_[0-9a-z]{16,40}$/)).annotate({
+  identifier: "KeyId",
+  description: "API key id. Safe to show and log; the secret is not.",
+})
+
 export const Principal = Schema.Struct({
   tenant: TenantId,
   user: UserId,
   role: Role,
   agent: Schema.optionalKey(AgentName),
-}).annotate({ identifier: "Principal", description: "The caller resolved from the bearer token." })
+  keyId: Schema.optionalKey(KeyId),
+}).annotate({
+  identifier: "Principal",
+  description: "The caller resolved from the API key. agent is the key's agent label; keyId is the key in use.",
+})
 
 export const Handoff = Schema.Struct({
   seq: Schema.Int,
@@ -221,8 +230,78 @@ export const IssuedToken = Schema.Struct({
   tenant: TenantId,
   user: UserId,
   role: Role,
+  keyId: KeyId,
+  agent: Schema.optionalKey(AgentName),
   token: Schema.String,
-}).annotate({ identifier: "IssuedToken", description: "The token is shown once. Only its hash is stored." })
+}).annotate({
+  identifier: "IssuedToken",
+  description:
+    "A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.",
+})
+
+export const SignupMode = Schema.Literals(["open", "invite"]).annotate({
+  identifier: "SignupMode",
+  description:
+    "open: anyone can create a new tenant and becomes its admin. invite: signup needs an invite code. In both modes, joining an existing tenant needs an invite from one of its admins.",
+})
+
+const Password = Schema.String.check(Schema.isMinLength(8), Schema.isMaxLength(200)).annotate({
+  description: "At least 8 characters. Stored as an argon2id hash.",
+})
+
+export const Signup = Schema.Struct({
+  tenant: TenantId,
+  user: UserId,
+  password: Schema.optionalKey(Password),
+  invite: Schema.optionalKey(Text(200)),
+  agent: Schema.optionalKey(AgentName),
+}).annotate({
+  identifier: "Signup",
+  description:
+    "Create an account. Without invite, creates a new tenant (open servers only). With invite, joins the tenant that issued it. agent labels the returned key.",
+})
+
+export const Login = Schema.Struct({
+  tenant: TenantId,
+  user: UserId,
+  password: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  agent: Schema.optionalKey(AgentName),
+}).annotate({ identifier: "Login", description: "Exchange a password for a new API key, labeled with agent." })
+
+export const SetPassword = Schema.Struct({ password: Password }).annotate({ identifier: "SetPassword" })
+
+export const CreateKey = Schema.Struct({ agent: Schema.optionalKey(AgentName) }).annotate({
+  identifier: "CreateKey",
+  description: "Issue another API key for the caller, usually one per agent so each can be revoked alone.",
+})
+
+export const ApiKey = Schema.Struct({
+  id: KeyId,
+  tenant: TenantId,
+  user: UserId,
+  agent: Schema.optionalKey(AgentName),
+  createdAt: Timestamp,
+  revokedAt: Schema.optionalKey(Timestamp),
+}).annotate({ identifier: "ApiKey", description: "API key metadata. The secret is never returned again." })
+
+export const KeyList = Schema.Struct({ keys: Schema.Array(ApiKey) }).annotate({ identifier: "KeyList" })
+
+export const CreateInvite = Schema.Struct({
+  role: Schema.optionalKey(Role),
+  user: Schema.optionalKey(UserId),
+  ttlHours: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 720 }))),
+}).annotate({
+  identifier: "CreateInvite",
+  description: "role defaults to member. user pins the invite to one user name. ttlHours defaults to 168 (7 days).",
+})
+
+export const Invite = Schema.Struct({
+  tenant: TenantId,
+  code: Schema.String,
+  role: Role,
+  user: Schema.optionalKey(UserId),
+  expiresAt: Timestamp,
+}).annotate({ identifier: "Invite", description: "A single-use invite code. Shown once; only its hash is stored." })
 
 export const UserRecord = Schema.Struct({
   tenant: TenantId,
@@ -233,7 +312,9 @@ export const UserRecord = Schema.Struct({
 
 export const UserList = Schema.Struct({ users: Schema.Array(UserRecord) }).annotate({ identifier: "UserList" })
 
-export const Health = Schema.Struct({ ok: Schema.Boolean, version: Schema.String }).annotate({ identifier: "Health" })
+export const Health = Schema.Struct({ ok: Schema.Boolean, version: Schema.String, signup: SignupMode }).annotate({
+  identifier: "Health",
+})
 
 export type Principal = typeof Principal.Type
 export type Session = typeof Session.Type
@@ -245,3 +326,6 @@ export type UpdateSession = typeof UpdateSession.Type
 export type Pickup = typeof Pickup.Type
 export type QueryScope = typeof QueryScope.Type
 export type Role = typeof Role.Type
+export type SignupMode = typeof SignupMode.Type
+export type ApiKey = typeof ApiKey.Type
+export type Invite = typeof Invite.Type

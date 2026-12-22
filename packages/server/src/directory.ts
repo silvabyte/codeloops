@@ -1,13 +1,27 @@
 import { createHash } from "node:crypto"
 import { stat } from "node:fs/promises"
-import { Conflict, NotFound, type Principal, type Role } from "@codeloops/api"
+import {
+  type ApiKey,
+  Conflict,
+  Forbidden,
+  type Invite,
+  NotFound,
+  type Principal,
+  RateLimited,
+  type Role,
+  type SignupMode,
+  Unauthorized,
+} from "@codeloops/api"
 
-import { newTokenId, newTokenSecret, now } from "./ids.ts"
+import { newInviteId, newInviteSecret, newTokenId, newTokenSecret, now } from "./ids.ts"
 import { checkSlug, type Layout } from "./layout.ts"
 import { Mutex } from "./mutex.ts"
 import { appendLines, readLines } from "./ndjson.ts"
 
-/** Lines of principals.ndjson. Tokens are stored as SHA-256 hashes only. */
+/**
+ * Lines of principals.ndjson. API keys and invite codes are stored as SHA-256
+ * hashes, passwords as argon2id hashes. Secrets never touch disk.
+ */
 type PrincipalEvent =
   | { readonly op: "tenant.created"; readonly at: string; readonly tenant: string }
   | {
@@ -16,6 +30,13 @@ type PrincipalEvent =
       readonly tenant: string
       readonly user: string
       readonly role: Role
+    }
+  | {
+      readonly op: "user.password"
+      readonly at: string
+      readonly tenant: string
+      readonly user: string
+      readonly hash: string
     }
   | {
       readonly op: "token.issued"
@@ -27,6 +48,24 @@ type PrincipalEvent =
       readonly agent?: string
     }
   | { readonly op: "token.revoked"; readonly at: string; readonly tokenId: string }
+  | {
+      readonly op: "invite.created"
+      readonly at: string
+      readonly tenant: string
+      readonly inviteId: string
+      readonly hash: string
+      readonly role: Role
+      readonly user?: string
+      readonly expiresAt: string
+      readonly by: string
+    }
+  | {
+      readonly op: "invite.used"
+      readonly at: string
+      readonly tenant: string
+      readonly inviteId: string
+      readonly user: string
+    }
 
 export interface UserInfo {
   readonly tenant: string
@@ -35,40 +74,82 @@ export interface UserInfo {
   readonly createdAt: string
 }
 
+/** A newly issued API key. token is the secret and is never stored. */
 export interface IssuedToken {
   readonly tenant: string
   readonly user: string
   readonly role: Role
-  readonly tokenId: string
+  readonly keyId: string
+  readonly agent?: string
   readonly token: string
 }
 
-interface TokenInfo {
+export interface SignupInput {
   readonly tenant: string
   readonly user: string
-  readonly tokenId: string
+  readonly password?: string
+  readonly invite?: string
   readonly agent?: string
+}
+
+export interface InviteInput {
+  readonly role?: Role
+  readonly user?: string
+  readonly ttlHours?: number
+}
+
+interface InviteInfo {
+  readonly tenant: string
+  readonly inviteId: string
+  readonly role: Role
+  readonly user?: string
+  readonly expiresAt: string
+  used: boolean
 }
 
 interface State {
   readonly tenants: Set<string>
   readonly users: Map<string, UserInfo>
-  readonly tokens: Map<string, TokenInfo>
+  readonly passwords: Map<string, string>
+  /** Active keys by secret hash. */
+  readonly tokens: Map<string, ApiKey>
+  readonly invites: Map<string, InviteInfo>
 }
+
+const emptyState = (): State => ({
+  tenants: new Set(),
+  users: new Map(),
+  passwords: new Map(),
+  tokens: new Map(),
+  invites: new Map(),
+})
 
 const userKey = (tenant: string, user: string) => `${tenant}/${user}`
 
 export const hashToken = (token: string): string => createHash("sha256").update(token).digest("hex")
 
+const DEFAULT_INVITE_HOURS = 168
+const LOGIN_WINDOW_MS = 15 * 60 * 1000
+const LOGIN_MAX_FAILURES = 10
+
+/** Verified against when the user has no password, so timing does not reveal which users exist. */
+let decoy: Promise<string> | undefined
+const decoyHash = () => {
+  decoy ??= Bun.password.hash("codeloops-decoy-password")
+  return decoy
+}
+
 /**
- * Tenants, users, and tokens. State is folded from an append-only log and
- * reloaded when the file changes, so `codeloops admin` commands run by an
- * operator take effect on a running server without a restart.
+ * Tenants, users, passwords, API keys, and invites. State is folded from an
+ * append-only log and reloaded when the file changes, so `codeloops admin`
+ * commands run by an operator take effect on a running server without a
+ * restart.
  */
 export class Directory {
-  private state: State = { tenants: new Set(), users: new Map(), tokens: new Map() }
+  private state: State = emptyState()
   private stamp = ""
   private readonly lock = new Mutex()
+  private readonly failures = new Map<string, { count: number; since: number }>()
 
   constructor(private readonly layout: Layout) {}
 
@@ -98,9 +179,13 @@ export class Directory {
     if (user === undefined) {
       return undefined
     }
-    return found.agent === undefined
-      ? { tenant: user.tenant, user: user.user, role: user.role }
-      : { tenant: user.tenant, user: user.user, role: user.role, agent: found.agent }
+    return {
+      tenant: user.tenant,
+      user: user.user,
+      role: user.role,
+      ...(found.agent === undefined ? {} : { agent: found.agent }),
+      keyId: found.id,
+    }
   }
 
   async hasTenant(tenant: string): Promise<boolean> {
@@ -128,7 +213,7 @@ export class Directory {
     })
   }
 
-  /** Create a user and issue their first token. */
+  /** Create a user and issue their first API key. */
   createUser(tenant: string, user: string, role: Role, agent?: string): Promise<IssuedToken> {
     checkSlug(user, "user")
     if (agent !== undefined) {
@@ -145,11 +230,113 @@ export class Directory {
       const at = now()
       const issued = tokenEvent(tenant, user, agent, at)
       await this.write([{ op: "user.created", at, tenant, user, role }, issued.event])
-      return { tenant, user, role, tokenId: issued.event.tokenId, token: issued.token }
+      return issuedToken(issued, role)
     })
   }
 
-  /** Issue another token for an existing user, for example one per agent. */
+  /**
+   * Self-service signup. With an invite, join the tenant that issued it with
+   * the invite's role. Without one, create a new tenant and become its admin,
+   * which only open servers allow. Nobody joins an existing tenant without an
+   * invite, so tenants stay isolated even on a public server.
+   */
+  async signup(mode: SignupMode, input: SignupInput): Promise<IssuedToken> {
+    const { tenant, user, agent } = input
+    checkSlug(tenant, "tenant")
+    checkSlug(user, "user")
+    if (agent !== undefined) {
+      checkSlug(agent, "agent")
+    }
+    const passwordHash = input.password === undefined ? undefined : await Bun.password.hash(input.password)
+    return this.lock.run(async () => {
+      const state = await this.refresh()
+      const at = now()
+      const events: PrincipalEvent[] = []
+      let role: Role = "admin"
+      if (input.invite !== undefined) {
+        const invite = state.invites.get(hashToken(input.invite))
+        if (
+          invite === undefined ||
+          invite.used ||
+          invite.expiresAt <= at ||
+          invite.tenant !== tenant ||
+          (invite.user !== undefined && invite.user !== user)
+        ) {
+          throw new Forbidden({ message: "invite code is invalid, used, expired, or for another tenant or user" })
+        }
+        if (state.users.has(userKey(tenant, user))) {
+          throw new Conflict({ message: `user ${user} already exists in tenant ${tenant}; log in instead` })
+        }
+        role = invite.role
+        events.push({ op: "invite.used", at, tenant, inviteId: invite.inviteId, user })
+      } else if (state.tenants.has(tenant)) {
+        throw new Conflict({
+          message: `tenant ${tenant} already exists; joining it needs an invite code from one of its admins`,
+        })
+      } else if (mode !== "open") {
+        throw new Forbidden({ message: "this server is invite-only; ask a tenant admin for an invite code" })
+      } else {
+        events.push({ op: "tenant.created", at, tenant })
+      }
+      events.push({ op: "user.created", at, tenant, user, role })
+      if (passwordHash !== undefined) {
+        events.push({ op: "user.password", at, tenant, user, hash: passwordHash })
+      }
+      const issued = tokenEvent(tenant, user, agent, at)
+      events.push(issued.event)
+      await this.write(events)
+      return issuedToken(issued, role)
+    })
+  }
+
+  /**
+   * Exchange a password for a new API key. Unknown tenants, unknown users,
+   * users without a password, and wrong passwords all fail the same way.
+   */
+  async login(tenant: string, user: string, password: string, agent?: string): Promise<IssuedToken> {
+    const key = userKey(tenant, user)
+    const clock = Date.now()
+    const failed = this.failures.get(key)
+    if (failed !== undefined && clock - failed.since < LOGIN_WINDOW_MS && failed.count >= LOGIN_MAX_FAILURES) {
+      throw new RateLimited({ message: "too many failed logins for this user; try again in 15 minutes" })
+    }
+    const hash = (await this.refresh()).passwords.get(key)
+    const ok = await Bun.password.verify(password, hash ?? (await decoyHash()))
+    if (!ok || hash === undefined) {
+      this.recordFailure(key, clock)
+      throw new Unauthorized({ message: "invalid tenant, user, or password" })
+    }
+    this.failures.delete(key)
+    return this.issueToken(tenant, user, agent)
+  }
+
+  private recordFailure(key: string, clock: number): void {
+    if (this.failures.size > 10_000) {
+      for (const [k, v] of this.failures) {
+        if (clock - v.since >= LOGIN_WINDOW_MS) {
+          this.failures.delete(k)
+        }
+      }
+    }
+    const failed = this.failures.get(key)
+    if (failed === undefined || clock - failed.since >= LOGIN_WINDOW_MS) {
+      this.failures.set(key, { count: 1, since: clock })
+    } else {
+      failed.count++
+    }
+  }
+
+  async setPassword(tenant: string, user: string, password: string): Promise<void> {
+    const hash = await Bun.password.hash(password)
+    return this.lock.run(async () => {
+      if (!(await this.refresh()).users.has(userKey(tenant, user))) {
+        throw new NotFound({ message: `user ${user} does not exist in tenant ${tenant}` })
+      }
+      await this.write([{ op: "user.password", at: now(), tenant, user, hash }])
+    })
+  }
+
+  /** Issue another API key for an existing user, for example one per agent. */
   issueToken(tenant: string, user: string, agent?: string): Promise<IssuedToken> {
     if (agent !== undefined) {
       checkSlug(agent, "agent")
@@ -161,21 +348,76 @@ export class Directory {
       }
       const issued = tokenEvent(tenant, user, agent, now())
       await this.write([issued.event])
-      return { tenant, user, role: found.role, tokenId: issued.event.tokenId, token: issued.token }
+      return issuedToken(issued, found.role)
     })
   }
 
+  /** Active keys the caller may manage: their own, or the whole tenant for admins. */
+  async listKeys(caller: Principal): Promise<ApiKey[]> {
+    const state = await this.refresh()
+    return [...state.tokens.values()]
+      .filter((key) => manages(caller, key))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  }
+
+  /** Revoke a key the caller manages. Anything else is NotFound. */
+  revokeKey(caller: Principal, keyId: string): Promise<ApiKey> {
+    return this.lock.run(async () => {
+      const key = [...(await this.refresh()).tokens.values()].find((k) => k.id === keyId && manages(caller, k))
+      if (key === undefined) {
+        throw new NotFound({ message: `key ${keyId} not found` })
+      }
+      const at = now()
+      await this.write([{ op: "token.revoked", at, tokenId: keyId }])
+      return { ...key, revokedAt: at }
+    })
+  }
+
+  /** Operator revoke from the local data directory, any tenant. */
   revokeToken(tokenId: string): Promise<void> {
     return this.lock.run(async () => {
       const state = await this.refresh()
-      const known = [...state.tokens.values()].some((token) => token.tokenId === tokenId)
+      const known = [...state.tokens.values()].some((token) => token.id === tokenId)
       if (!known) {
         throw new NotFound({ message: `token ${tokenId} is not active` })
       }
       await this.write([{ op: "token.revoked", at: now(), tokenId }])
     })
   }
+
+  /** Create a single-use invite into tenant. by is the user or operator who made it. */
+  createInvite(tenant: string, by: string, input: InviteInput = {}): Promise<Invite> {
+    if (input.user !== undefined) {
+      checkSlug(input.user, "user")
+    }
+    return this.lock.run(async () => {
+      if (!(await this.refresh()).tenants.has(tenant)) {
+        throw new NotFound({ message: `tenant ${tenant} does not exist` })
+      }
+      const code = newInviteSecret()
+      const role = input.role ?? "member"
+      const at = now()
+      const expiresAt = new Date(Date.now() + (input.ttlHours ?? DEFAULT_INVITE_HOURS) * 3_600_000).toISOString()
+      await this.write([
+        {
+          op: "invite.created",
+          at,
+          tenant,
+          inviteId: newInviteId(),
+          hash: hashToken(code),
+          role,
+          ...(input.user === undefined ? {} : { user: input.user }),
+          expiresAt,
+          by,
+        },
+      ])
+      return { tenant, code, role, ...(input.user === undefined ? {} : { user: input.user }), expiresAt }
+    })
+  }
 }
+
+const manages = (caller: Principal, key: ApiKey): boolean =>
+  key.tenant === caller.tenant && (caller.role === "admin" || key.user === caller.user)
 
 const tokenEvent = (tenant: string, user: string, agent: string | undefined, at: string) => {
   const token = newTokenSecret()
@@ -191,9 +433,19 @@ const tokenEvent = (tenant: string, user: string, agent: string | undefined, at:
   return { token, event }
 }
 
+const issuedToken = ({ token, event }: ReturnType<typeof tokenEvent>, role: Role): IssuedToken => ({
+  tenant: event.tenant,
+  user: event.user,
+  role,
+  keyId: event.tokenId,
+  ...(event.agent === undefined ? {} : { agent: event.agent }),
+  token,
+})
+
 const fold = (events: ReadonlyArray<PrincipalEvent>): State => {
-  const state: State = { tenants: new Set(), users: new Map(), tokens: new Map() }
+  const state = emptyState()
   const revoked = new Set<string>()
+  const invitesById = new Map<string, InviteInfo>()
   for (const event of events) {
     switch (event.op) {
       case "tenant.created":
@@ -207,23 +459,47 @@ const fold = (events: ReadonlyArray<PrincipalEvent>): State => {
           createdAt: event.at,
         })
         break
+      case "user.password":
+        state.passwords.set(userKey(event.tenant, event.user), event.hash)
+        break
       case "token.issued":
         state.tokens.set(event.hash, {
+          id: event.tokenId,
           tenant: event.tenant,
           user: event.user,
-          tokenId: event.tokenId,
           ...(event.agent === undefined ? {} : { agent: event.agent }),
+          createdAt: event.at,
         })
         break
       case "token.revoked":
         revoked.add(event.tokenId)
         break
+      case "invite.created": {
+        const invite: InviteInfo = {
+          tenant: event.tenant,
+          inviteId: event.inviteId,
+          role: event.role,
+          ...(event.user === undefined ? {} : { user: event.user }),
+          expiresAt: event.expiresAt,
+          used: false,
+        }
+        state.invites.set(event.hash, invite)
+        invitesById.set(event.inviteId, invite)
+        break
+      }
+      case "invite.used": {
+        const invite = invitesById.get(event.inviteId)
+        if (invite !== undefined) {
+          invite.used = true
+        }
+        break
+      }
       default:
         break
     }
   }
   for (const [hash, token] of state.tokens) {
-    if (revoked.has(token.tokenId)) {
+    if (revoked.has(token.id)) {
       state.tokens.delete(hash)
     }
   }

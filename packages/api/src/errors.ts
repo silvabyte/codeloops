@@ -33,3 +33,10 @@ export class InvalidQuery extends Schema.TaggedError<InvalidQuery>()(
   { message: Schema.String },
   { httpApiStatus: 400 },
 ) {}
+
+/** Too many failed logins for one user. Retry after the window passes. */
+export class RateLimited extends Schema.TaggedError<RateLimited>()(
+  "RateLimited",
+  { message: Schema.String },
+  { httpApiStatus: 429 },
+) {}

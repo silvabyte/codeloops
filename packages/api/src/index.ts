@@ -10,18 +10,25 @@ import {
 } from "effect/http-api"
 import * as Schema from "effect/Schema"
 
-import { Conflict, Forbidden, InvalidQuery, NotFound, Unauthorized } from "./errors.ts"
+import { Conflict, Forbidden, InvalidQuery, NotFound, RateLimited, Unauthorized } from "./errors.ts"
 import {
   AgentName,
+  ApiKey,
   AppendEntries,
   Appended,
+  CreateInvite,
+  CreateKey,
   CreateSession,
   CreateUser,
   EntryPage,
   FindAndPickup,
   HandoffRequest,
   Health,
+  Invite,
   IssuedToken,
+  KeyId,
+  KeyList,
+  Login,
   Pickup,
   PickupRequest,
   Principal,
@@ -31,6 +38,8 @@ import {
   SessionId,
   SessionList,
   type SessionStatus,
+  SetPassword,
+  Signup,
   UpdateSession,
   UserId,
   UserList,
@@ -57,11 +66,27 @@ const sessionParams = { id: SessionId }
 
 const SystemGroup = HttpApiGroup.make("system").add(HttpApiEndpoint.get("health", "/health", { success: Health }))
 
+const AuthGroup = HttpApiGroup.make("auth").add(
+  HttpApiEndpoint.post("signup", "/v1/signup", {
+    payload: Signup,
+    success: HttpApiSchema.status(201)(IssuedToken),
+    error: [Forbidden, Conflict],
+  }).annotate(
+    OpenApi.Description,
+    "Create an account and get an API key. No auth. Without invite, creates a new tenant and makes you its admin (servers in open signup mode only). With an invite code, joins the tenant that issued it.",
+  ),
+  HttpApiEndpoint.post("login", "/v1/login", {
+    payload: Login,
+    success: IssuedToken,
+    error: [Unauthorized, RateLimited],
+  }).annotate(OpenApi.Description, "Exchange tenant, user, and password for a new API key. No auth."),
+)
+
 const SessionsGroup = HttpApiGroup.make("sessions")
   .add(
     HttpApiEndpoint.get("me", "/v1/me", { success: Principal }).annotate(
       OpenApi.Description,
-      "Who the bearer token belongs to.",
+      "Who the API key belongs to.",
     ),
     HttpApiEndpoint.post("create", "/v1/sessions", {
       payload: CreateSession,
@@ -147,13 +172,48 @@ const UsersGroup = HttpApiGroup.make("users")
       payload: CreateUser,
       success: HttpApiSchema.status(201)(IssuedToken),
       error: [Forbidden, Conflict],
-    }).annotate(OpenApi.Description, "Tenant admins add users to their own tenant and receive a token for them."),
+    }).annotate(OpenApi.Description, "Tenant admins add users to their own tenant and receive an API key for them."),
+    HttpApiEndpoint.post("invite", "/v1/invites", {
+      payload: CreateInvite,
+      success: HttpApiSchema.status(201)(Invite),
+      error: Forbidden,
+    }).annotate(
+      OpenApi.Description,
+      "Tenant admins create a single-use invite code. Anyone holding it can sign up into this tenant.",
+    ),
+  )
+  .middleware(Authentication)
+
+const AccountGroup = HttpApiGroup.make("account")
+  .add(
+    HttpApiEndpoint.get("keys", "/v1/keys", { success: KeyList }).annotate(
+      OpenApi.Description,
+      "Active API keys: your own, or every key in the tenant for tenant admins.",
+    ),
+    HttpApiEndpoint.post("createKey", "/v1/keys", {
+      payload: CreateKey,
+      success: HttpApiSchema.status(201)(IssuedToken),
+    }).annotate(OpenApi.Description, "Issue another API key for yourself, for example one per agent."),
+    HttpApiEndpoint.post("revokeKey", "/v1/keys/:id/revoke", {
+      params: { id: KeyId },
+      success: ApiKey,
+      error: NotFound,
+    }).annotate(
+      OpenApi.Description,
+      "Revoke an API key. Members revoke their own keys; tenant admins revoke any key in the tenant.",
+    ),
+    HttpApiEndpoint.post("setPassword", "/v1/me/password", {
+      payload: SetPassword,
+      success: HttpApiSchema.NoContent,
+    }).annotate(OpenApi.Description, "Set or change your password, so you can log in from a new machine."),
   )
   .middleware(Authentication)
 
 export class CodeLoopsApi extends HttpApi.make("codeloops")
   .add(SystemGroup)
+  .add(AuthGroup)
   .add(SessionsGroup)
+  .add(AccountGroup)
   .add(UsersGroup)
   .annotateMerge(
     OpenApi.annotations({

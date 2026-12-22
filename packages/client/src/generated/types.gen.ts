@@ -9,48 +9,78 @@ export type UnauthorizedEncoded = {
     message: string;
 };
 
-export type ConflictEncoded = {
-    _tag: 'Conflict';
-    message: string;
-};
-
 export type ForbiddenEncoded = {
     _tag: 'Forbidden';
     message: string;
 };
 
 /**
- * The token is shown once. Only its hash is stored.
+ * A single-use invite code. Shown once; only its hash is stored.
  */
-export type IssuedToken = {
+export type Invite = {
     tenant: TenantId;
-    user: UserId;
+    code: string;
     role: Role;
-    token: string;
+    user?: UserId;
+    /**
+     * ISO 8601 timestamp (UTC).
+     */
+    expiresAt: string;
 };
-
-export type Role = 'admin' | 'member';
 
 /**
  * User slug, unique within a tenant.
  */
 export type UserId = string;
 
+export type Role = 'admin' | 'member';
+
 /**
  * Tenant slug. Lowercase letters, digits, dot, dash, underscore.
  */
 export type TenantId = string;
 
-export type CreateUser = {
-    user: UserId;
+/**
+ * role defaults to member. user pins the invite to one user name. ttlHours defaults to 168 (7 days).
+ */
+export type CreateInvite = {
     role?: Role;
+    user?: UserId;
+    ttlHours?: number;
+};
+
+export type ConflictEncoded = {
+    _tag: 'Conflict';
+    message: string;
+};
+
+/**
+ * A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.
+ */
+export type IssuedToken = {
+    tenant: TenantId;
+    user: UserId;
+    role: Role;
+    keyId: KeyId;
     agent?: AgentName;
+    token: string;
 };
 
 /**
  * Agent or platform that wrote an entry, for example claude, codex, cursor, grok, chatgpt, opencode.
  */
 export type AgentName = string;
+
+/**
+ * API key id. Safe to show and log; the secret is not.
+ */
+export type KeyId = string;
+
+export type CreateUser = {
+    user: UserId;
+    role?: Role;
+    agent?: AgentName;
+};
 
 export type UserList = {
     users: Array<UserRecord>;
@@ -66,9 +96,45 @@ export type UserRecord = {
     createdAt: string;
 };
 
+export type SetPassword = {
+    /**
+     * At least 8 characters. Stored as an argon2id hash.
+     */
+    password: string;
+};
+
 export type NotFoundEncoded = {
     _tag: 'NotFound';
     message: string;
+};
+
+/**
+ * API key metadata. The secret is never returned again.
+ */
+export type ApiKey = {
+    id: KeyId;
+    tenant: TenantId;
+    user: UserId;
+    agent?: AgentName;
+    /**
+     * ISO 8601 timestamp (UTC).
+     */
+    createdAt: string;
+    /**
+     * ISO 8601 timestamp (UTC).
+     */
+    revokedAt?: string;
+};
+
+/**
+ * Issue another API key for the caller, usually one per agent so each can be revoked alone.
+ */
+export type CreateKey = {
+    agent?: AgentName;
+};
+
+export type KeyList = {
+    keys: Array<ApiKey>;
 };
 
 export type InvalidQueryEncoded = {
@@ -278,19 +344,55 @@ export type CreateSession = {
 };
 
 /**
- * The caller resolved from the bearer token.
+ * The caller resolved from the API key. agent is the key's agent label; keyId is the key in use.
  */
 export type Principal = {
     tenant: TenantId;
     user: UserId;
     role: Role;
     agent?: AgentName;
+    keyId?: KeyId;
+};
+
+export type RateLimitedEncoded = {
+    _tag: 'RateLimited';
+    message: string;
+};
+
+/**
+ * Exchange a password for a new API key, labeled with agent.
+ */
+export type Login = {
+    tenant: TenantId;
+    user: UserId;
+    password: string;
+    agent?: AgentName;
+};
+
+/**
+ * Create an account. Without invite, creates a new tenant (open servers only). With invite, joins the tenant that issued it. agent labels the returned key.
+ */
+export type Signup = {
+    tenant: TenantId;
+    user: UserId;
+    /**
+     * At least 8 characters. Stored as an argon2id hash.
+     */
+    password?: string;
+    invite?: string;
+    agent?: AgentName;
 };
 
 export type Health = {
     ok: boolean;
     version: string;
+    signup: SignupMode;
 };
+
+/**
+ * open: anyone can create a new tenant and becomes its admin. invite: signup needs an invite code. In both modes, joining an existing tenant needs an invite from one of its admins.
+ */
+export type SignupMode = 'open' | 'invite';
 
 export type SystemHealthData = {
     body?: never;
@@ -307,6 +409,64 @@ export type SystemHealthResponses = {
 };
 
 export type SystemHealthResponse = SystemHealthResponses[keyof SystemHealthResponses];
+
+export type AuthSignupData = {
+    body: Signup;
+    path?: never;
+    query?: never;
+    url: '/v1/signup';
+};
+
+export type AuthSignupErrors = {
+    /**
+     * Forbidden
+     */
+    403: ForbiddenEncoded;
+    /**
+     * Conflict
+     */
+    409: ConflictEncoded;
+};
+
+export type AuthSignupError = AuthSignupErrors[keyof AuthSignupErrors];
+
+export type AuthSignupResponses = {
+    /**
+     * A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.
+     */
+    201: IssuedToken;
+};
+
+export type AuthSignupResponse = AuthSignupResponses[keyof AuthSignupResponses];
+
+export type AuthLoginData = {
+    body: Login;
+    path?: never;
+    query?: never;
+    url: '/v1/login';
+};
+
+export type AuthLoginErrors = {
+    /**
+     * Unauthorized
+     */
+    401: UnauthorizedEncoded;
+    /**
+     * RateLimited
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AuthLoginError = AuthLoginErrors[keyof AuthLoginErrors];
+
+export type AuthLoginResponses = {
+    /**
+     * A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.
+     */
+    200: IssuedToken;
+};
+
+export type AuthLoginResponse = AuthLoginResponses[keyof AuthLoginResponses];
 
 export type SessionsMeData = {
     body?: never;
@@ -326,7 +486,7 @@ export type SessionsMeError = SessionsMeErrors[keyof SessionsMeErrors];
 
 export type SessionsMeResponses = {
     /**
-     * The caller resolved from the bearer token.
+     * The caller resolved from the API key. agent is the key's agent label; keyId is the key in use.
      */
     200: Principal;
 };
@@ -689,6 +849,112 @@ export type SessionsQueryResponses = {
 
 export type SessionsQueryResponse = SessionsQueryResponses[keyof SessionsQueryResponses];
 
+export type AccountKeysData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/keys';
+};
+
+export type AccountKeysErrors = {
+    /**
+     * Unauthorized
+     */
+    401: UnauthorizedEncoded;
+};
+
+export type AccountKeysError = AccountKeysErrors[keyof AccountKeysErrors];
+
+export type AccountKeysResponses = {
+    /**
+     * KeyList
+     */
+    200: KeyList;
+};
+
+export type AccountKeysResponse = AccountKeysResponses[keyof AccountKeysResponses];
+
+export type AccountCreateKeyData = {
+    body: CreateKey;
+    path?: never;
+    query?: never;
+    url: '/v1/keys';
+};
+
+export type AccountCreateKeyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: UnauthorizedEncoded;
+};
+
+export type AccountCreateKeyError = AccountCreateKeyErrors[keyof AccountCreateKeyErrors];
+
+export type AccountCreateKeyResponses = {
+    /**
+     * A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.
+     */
+    201: IssuedToken;
+};
+
+export type AccountCreateKeyResponse = AccountCreateKeyResponses[keyof AccountCreateKeyResponses];
+
+export type AccountRevokeKeyData = {
+    body?: never;
+    path: {
+        id: KeyId;
+    };
+    query?: never;
+    url: '/v1/keys/{id}/revoke';
+};
+
+export type AccountRevokeKeyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: UnauthorizedEncoded;
+    /**
+     * NotFound
+     */
+    404: NotFoundEncoded;
+};
+
+export type AccountRevokeKeyError = AccountRevokeKeyErrors[keyof AccountRevokeKeyErrors];
+
+export type AccountRevokeKeyResponses = {
+    /**
+     * API key metadata. The secret is never returned again.
+     */
+    200: ApiKey;
+};
+
+export type AccountRevokeKeyResponse = AccountRevokeKeyResponses[keyof AccountRevokeKeyResponses];
+
+export type AccountSetPasswordData = {
+    body: SetPassword;
+    path?: never;
+    query?: never;
+    url: '/v1/me/password';
+};
+
+export type AccountSetPasswordErrors = {
+    /**
+     * Unauthorized
+     */
+    401: UnauthorizedEncoded;
+};
+
+export type AccountSetPasswordError = AccountSetPasswordErrors[keyof AccountSetPasswordErrors];
+
+export type AccountSetPasswordResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+
+export type AccountSetPasswordResponse = AccountSetPasswordResponses[keyof AccountSetPasswordResponses];
+
 export type UsersListData = {
     body?: never;
     path?: never;
@@ -744,9 +1010,38 @@ export type UsersCreateError = UsersCreateErrors[keyof UsersCreateErrors];
 
 export type UsersCreateResponses = {
     /**
-     * The token is shown once. Only its hash is stored.
+     * A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.
      */
     201: IssuedToken;
 };
 
 export type UsersCreateResponse = UsersCreateResponses[keyof UsersCreateResponses];
+
+export type UsersInviteData = {
+    body: CreateInvite;
+    path?: never;
+    query?: never;
+    url: '/v1/invites';
+};
+
+export type UsersInviteErrors = {
+    /**
+     * Unauthorized
+     */
+    401: UnauthorizedEncoded;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenEncoded;
+};
+
+export type UsersInviteError = UsersInviteErrors[keyof UsersInviteErrors];
+
+export type UsersInviteResponses = {
+    /**
+     * A single-use invite code. Shown once; only its hash is stored.
+     */
+    201: Invite;
+};
+
+export type UsersInviteResponse = UsersInviteResponses[keyof UsersInviteResponses];

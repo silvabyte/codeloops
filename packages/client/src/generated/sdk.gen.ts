@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { SessionsAppendData, SessionsAppendErrors, SessionsAppendResponses, SessionsCreateData, SessionsCreateErrors, SessionsCreateResponses, SessionsEntriesData, SessionsEntriesErrors, SessionsEntriesResponses, SessionsFindAndPickupData, SessionsFindAndPickupErrors, SessionsFindAndPickupResponses, SessionsGetData, SessionsGetErrors, SessionsGetResponses, SessionsHandoffData, SessionsHandoffErrors, SessionsHandoffResponses, SessionsListData, SessionsListErrors, SessionsListResponses, SessionsMeData, SessionsMeErrors, SessionsMeResponses, SessionsNdjsonData, SessionsNdjsonErrors, SessionsNdjsonResponses, SessionsPickupData, SessionsPickupErrors, SessionsPickupResponses, SessionsQueryData, SessionsQueryErrors, SessionsQueryResponses, SessionsUpdateData, SessionsUpdateErrors, SessionsUpdateResponses, SystemHealthData, SystemHealthResponses, UsersCreateData, UsersCreateErrors, UsersCreateResponses, UsersListData, UsersListErrors, UsersListResponses } from './types.gen';
+import type { AccountCreateKeyData, AccountCreateKeyErrors, AccountCreateKeyResponses, AccountKeysData, AccountKeysErrors, AccountKeysResponses, AccountRevokeKeyData, AccountRevokeKeyErrors, AccountRevokeKeyResponses, AccountSetPasswordData, AccountSetPasswordErrors, AccountSetPasswordResponses, AuthLoginData, AuthLoginErrors, AuthLoginResponses, AuthSignupData, AuthSignupErrors, AuthSignupResponses, SessionsAppendData, SessionsAppendErrors, SessionsAppendResponses, SessionsCreateData, SessionsCreateErrors, SessionsCreateResponses, SessionsEntriesData, SessionsEntriesErrors, SessionsEntriesResponses, SessionsFindAndPickupData, SessionsFindAndPickupErrors, SessionsFindAndPickupResponses, SessionsGetData, SessionsGetErrors, SessionsGetResponses, SessionsHandoffData, SessionsHandoffErrors, SessionsHandoffResponses, SessionsListData, SessionsListErrors, SessionsListResponses, SessionsMeData, SessionsMeErrors, SessionsMeResponses, SessionsNdjsonData, SessionsNdjsonErrors, SessionsNdjsonResponses, SessionsPickupData, SessionsPickupErrors, SessionsPickupResponses, SessionsQueryData, SessionsQueryErrors, SessionsQueryResponses, SessionsUpdateData, SessionsUpdateErrors, SessionsUpdateResponses, SystemHealthData, SystemHealthResponses, UsersCreateData, UsersCreateErrors, UsersCreateResponses, UsersInviteData, UsersInviteErrors, UsersInviteResponses, UsersListData, UsersListErrors, UsersListResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -21,7 +21,31 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 export const systemHealth = <ThrowOnError extends boolean = false>(options?: Options<SystemHealthData, ThrowOnError>): RequestResult<SystemHealthResponses, unknown, ThrowOnError> => (options?.client ?? client).get<SystemHealthResponses, unknown, ThrowOnError>({ url: '/health', ...options });
 
 /**
- * Who the bearer token belongs to.
+ * Create an account and get an API key. No auth. Without invite, creates a new tenant and makes you its admin (servers in open signup mode only). With an invite code, joins the tenant that issued it.
+ */
+export const authSignup = <ThrowOnError extends boolean = false>(options: Options<AuthSignupData, ThrowOnError>): RequestResult<AuthSignupResponses, AuthSignupErrors, ThrowOnError> => (options.client ?? client).post<AuthSignupResponses, AuthSignupErrors, ThrowOnError>({
+    url: '/v1/signup',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Exchange tenant, user, and password for a new API key. No auth.
+ */
+export const authLogin = <ThrowOnError extends boolean = false>(options: Options<AuthLoginData, ThrowOnError>): RequestResult<AuthLoginResponses, AuthLoginErrors, ThrowOnError> => (options.client ?? client).post<AuthLoginResponses, AuthLoginErrors, ThrowOnError>({
+    url: '/v1/login',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Who the API key belongs to.
  */
 export const sessionsMe = <ThrowOnError extends boolean = false>(options?: Options<SessionsMeData, ThrowOnError>): RequestResult<SessionsMeResponses, SessionsMeErrors, ThrowOnError> => (options?.client ?? client).get<SessionsMeResponses, SessionsMeErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -150,6 +174,50 @@ export const sessionsQuery = <ThrowOnError extends boolean = false>(options: Opt
     }
 });
 
+/**
+ * Active API keys: your own, or every key in the tenant for tenant admins.
+ */
+export const accountKeys = <ThrowOnError extends boolean = false>(options?: Options<AccountKeysData, ThrowOnError>): RequestResult<AccountKeysResponses, AccountKeysErrors, ThrowOnError> => (options?.client ?? client).get<AccountKeysResponses, AccountKeysErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/keys',
+    ...options
+});
+
+/**
+ * Issue another API key for yourself, for example one per agent.
+ */
+export const accountCreateKey = <ThrowOnError extends boolean = false>(options: Options<AccountCreateKeyData, ThrowOnError>): RequestResult<AccountCreateKeyResponses, AccountCreateKeyErrors, ThrowOnError> => (options.client ?? client).post<AccountCreateKeyResponses, AccountCreateKeyErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/keys',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Revoke an API key. Members revoke their own keys; tenant admins revoke any key in the tenant.
+ */
+export const accountRevokeKey = <ThrowOnError extends boolean = false>(options: Options<AccountRevokeKeyData, ThrowOnError>): RequestResult<AccountRevokeKeyResponses, AccountRevokeKeyErrors, ThrowOnError> => (options.client ?? client).post<AccountRevokeKeyResponses, AccountRevokeKeyErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/keys/{id}/revoke',
+    ...options
+});
+
+/**
+ * Set or change your password, so you can log in from a new machine.
+ */
+export const accountSetPassword = <ThrowOnError extends boolean = false>(options: Options<AccountSetPasswordData, ThrowOnError>): RequestResult<AccountSetPasswordResponses, AccountSetPasswordErrors, ThrowOnError> => (options.client ?? client).post<AccountSetPasswordResponses, AccountSetPasswordErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/me/password',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
 export const usersList = <ThrowOnError extends boolean = false>(options?: Options<UsersListData, ThrowOnError>): RequestResult<UsersListResponses, UsersListErrors, ThrowOnError> => (options?.client ?? client).get<UsersListResponses, UsersListErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/users',
@@ -157,11 +225,24 @@ export const usersList = <ThrowOnError extends boolean = false>(options?: Option
 });
 
 /**
- * Tenant admins add users to their own tenant and receive a token for them.
+ * Tenant admins add users to their own tenant and receive an API key for them.
  */
 export const usersCreate = <ThrowOnError extends boolean = false>(options: Options<UsersCreateData, ThrowOnError>): RequestResult<UsersCreateResponses, UsersCreateErrors, ThrowOnError> => (options.client ?? client).post<UsersCreateResponses, UsersCreateErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/users',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Tenant admins create a single-use invite code. Anyone holding it can sign up into this tenant.
+ */
+export const usersInvite = <ThrowOnError extends boolean = false>(options: Options<UsersInviteData, ThrowOnError>): RequestResult<UsersInviteResponses, UsersInviteErrors, ThrowOnError> => (options.client ?? client).post<UsersInviteResponses, UsersInviteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/invites',
     ...options,
     headers: {
         'Content-Type': 'application/json',

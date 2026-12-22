@@ -10,7 +10,7 @@ continue. Everything is stored as append-only NDJSON and queried with jq.
 | `packages/api` | The contract: Effect schemas, errors, and the `HttpApi` definition. Source of truth for the OpenAPI spec. |
 | `packages/server` | Storage core (`SessionStore`, `Directory`), jq runner, HTTP handlers, Bun server. |
 | `packages/client` | TypeScript client. `src/generated` comes from `openapi/openapi.json`; `src/index.ts` is a thin facade. |
-| `packages/cli` | The `codeloops` CLI. Session commands use the generated client over REST; `init` and `admin` write the local data directory. |
+| `packages/cli` | The `codeloops` CLI. Session and account commands use the generated client over REST; `init` and `admin` write the local data directory. |
 
 Flow: `packages/api` → `scripts/gen-openapi.ts` → `openapi/openapi.json` →
 `scripts/gen-client.ts` → `packages/client/src/generated`. Tests fail when the
@@ -19,7 +19,8 @@ committed spec or client drifts from the contract.
 ## Storage layout
 
 ```text
-<data>/system/principals.ndjson               tenant.created, user.created, token.issued, token.revoked
+<data>/system/principals.ndjson               tenant.created, user.created, user.password, token.issued,
+                                              token.revoked, invite.created, invite.used
 <data>/tenants/<tenant>/registry.ndjson       create and update events for sessions
 <data>/tenants/<tenant>/sessions/<id>.ndjson  the session log: one entry per line
 ```
@@ -31,8 +32,9 @@ committed spec or client drifts from the contract.
 - Writes to one file are serialized in process; each append is fsynced. If a crash
   tears the last line, the next append starts on a fresh line and readers skip the
   torn fragment.
-- Tokens are stored as SHA-256 hashes. `codeloops admin` changes are picked up by
-  a running server without a restart.
+- API keys and invite codes are stored as SHA-256 hashes, passwords as argon2id
+  hashes. `codeloops admin` changes are picked up by a running server without a
+  restart.
 
 ## Data model
 
@@ -47,9 +49,45 @@ committed spec or client drifts from the contract.
 Create, read, update metadata, and append are supported. Hard delete is not.
 Archive with `PATCH {status: "archived"}`.
 
+## Accounts and auth
+
+- A **tenant** is a session network: personal side projects in one
+  (`silvabyte`), company work in another (`dovenmuehle`). A **user** is unique
+  within a tenant, so `mat` in two tenants is two separate principals.
+- Auth is one thing: an **API key** (`cl_...`) sent as `Authorization: Bearer`.
+  A key belongs to one user in one tenant and may carry an agent label. Issue
+  one key per agent so each can be revoked alone. Keys never expire; revoke them.
+- Getting a key: `POST /v1/signup`, `POST /v1/login` (password), `POST /v1/keys`
+  (with a key you already have), or `codeloops admin key issue` (operator).
+- Signup modes, set with `serve --signup` or `CODELOOPS_SIGNUP`:
+  - `invite` (default, private server): signup needs an invite code. New
+    tenants come from `codeloops init` or `codeloops admin`.
+  - `open` (hosted server): anyone can create a new tenant and becomes its
+    admin.
+  - In both modes, joining an existing tenant needs an invite from one of its
+    admins. Invites are single use, bound to the tenant, optionally to a user
+    name, and expire (7 days by default).
+- Passwords are optional. Login answers the same 401 for an unknown tenant,
+  an unknown user, a missing password, or a wrong one, and returns 429 after 10
+  failures for one user in 15 minutes.
+- Members list and revoke their own keys; tenant admins list and revoke every
+  key in their tenant and create invites.
+
+### CLI connections
+
+`codeloops connect --tenant T --user U --agent A` is the agent entry point. It
+uses, in order: `--token`, the saved login for T, `--invite`, `--password` (on
+an open server, a failed login for a new tenant signs up instead), then open
+signup. It then issues agent A its own key and prints the agent instructions.
+
+The client config holds one profile per tenant (server URL, user key, and
+per-agent keys). Commands use the profile named by `--tenant`, then
+`CODELOOPS_TENANT`, then `current` (set by `connect` and `use`). A profile's keys
+are only sent to that profile's server.
+
 ## Scoping
 
-- The tenant always comes from the bearer token, never from the request.
+- The tenant always comes from the API key, never from the request.
 - `private` sessions are visible to their owner only, including to tenant admins.
 - `tenant` sessions are readable and appendable by every user in the tenant.
 - Metadata changes need the owner or a tenant admin (`403` otherwise).
@@ -60,8 +98,13 @@ Archive with `PATCH {status: "archived"}`.
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /health` | Liveness and version (no auth). |
-| `GET /v1/me` | The caller. |
+| `GET /health` | Liveness, version, and signup mode (no auth). |
+| `POST /v1/signup` | Create an account, get an API key (no auth). |
+| `POST /v1/login` | Password for a new API key (no auth). |
+| `GET /v1/me` | The caller, including the key's agent label and id. |
+| `POST /v1/me/password` | Set or change your password. |
+| `GET/POST /v1/keys` | List your keys (admins: the tenant's); issue another. |
+| `POST /v1/keys/{id}/revoke` | Revoke a key. |
 | `POST /v1/sessions` | Create, optionally with entries. |
 | `GET /v1/sessions` | Search: `q`, `project`, `agent`, `tag`, `owner`, `status`, `limit`. |
 | `GET /v1/sessions/{id}` | Read state. |
@@ -74,6 +117,7 @@ Archive with `PATCH {status: "archived"}`.
 | `POST /v1/pickup` | Find the best match and pick it up in one call. |
 | `POST /v1/query` | jq over `sessions`, `entries`, or `registry`. |
 | `GET/POST /v1/users` | Tenant admins list and add users. |
+| `POST /v1/invites` | Tenant admins create a single-use invite code. |
 
 `/openapi.json` serves the spec; `/docs` serves interactive docs.
 
