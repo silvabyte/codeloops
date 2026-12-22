@@ -22,7 +22,7 @@ const text = (value: unknown): string | undefined => {
  * data, so nothing the source agent wrote is lost even when we only
  * understand part of it.
  */
-export const toEntry = (record: unknown): NewEntry => {
+const toEntry = (record: unknown): NewEntry => {
   if (typeof record !== "object" || record === null) {
     return { content: String(record) }
   }

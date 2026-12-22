@@ -24,10 +24,10 @@ const ROTATE_BYTES = 5 * 1024 * 1024
 /** Flags whose values are safe and useful to log. Everything else logs as set. */
 const SAFE_FLAGS = new Set(["agent", "url", "tenant", "user", "project", "from", "to", "scope", "role", "kind", "for"])
 
-export const USER_AGENT = `codeloops-cli/${VERSION}`
+const USER_AGENT = `codeloops-cli/${VERSION}`
 
 /** $CODELOOPS_LOG_FILE, else $XDG_STATE_HOME/codeloops/cli.log. undefined when turned off. */
-export const cliLogPath = (env: Env): string | undefined => {
+const cliLogPath = (env: Env): string | undefined => {
   const explicit = env.CODELOOPS_LOG_FILE
   if (explicit === "off" || explicit === "0" || explicit === "false") {
     return undefined
