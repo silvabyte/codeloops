@@ -292,6 +292,14 @@ h3 {
   opacity: 0.55;
 }
 
+/* Agent brand marks sit between the window dots and the agent name. */
+.brand {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+  margin-right: -2px;
+}
+
 .win__body {
   min-height: 4.6em;
   padding: 8px 10px 10px;
