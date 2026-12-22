@@ -3,7 +3,7 @@
  * isolated HOME and config file; nothing touches the developer's config.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { readFile, rm } from "node:fs/promises"
+import { readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { Principal, Session } from "@codeloops/client"
 
@@ -45,6 +45,7 @@ const machine = async (url?: string) => {
     run: (args: string[], extra: Record<string, string> = {}, stdin?: string): Promise<CliResult> =>
       runCli(args, { ...env, ...extra }, stdin),
     config: async () => JSON.parse(await readFile(env.CODELOOPS_CONFIG, "utf8")) as Config,
+    saveConfig: (config: Config) => writeFile(env.CODELOOPS_CONFIG, JSON.stringify(config)),
   }
 }
 
@@ -227,5 +228,32 @@ describe("codeloops connect", () => {
     expect(result.code).toBe(1)
     expect(result.stderr).toContain("invite-only")
     expect(await closed.services.directory.hasTenant("newco")).toBe(false)
+  })
+
+  test("upgrading: saved keys from before request signing are replaced by logging in again", async () => {
+    const laptop = await machine(server.url)
+    const args = ["connect", "--tenant", "upgrade", "--user", "mat", "--agent", "claude"]
+    ok(await laptop.run([...args, "--password", "-"], {}, "upgrade-pass\n"))
+    const config = await laptop.config()
+    const legacy = "cl_YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo0"
+    const profile = config.profiles.upgrade
+    if (profile === undefined) {
+      throw new Error("no upgrade profile")
+    }
+    await laptop.saveConfig({
+      ...config,
+      profiles: { ...config.profiles, upgrade: { ...profile, token: legacy, agents: { claude: legacy } } },
+    })
+
+    const stale = await laptop.run(["whoami"])
+    expect(stale.code).toBe(1)
+    expect(stale.stderr).toContain("keys issued before request signing must be replaced")
+
+    ok(await laptop.run([...args, "--password", "-"], {}, "upgrade-pass\n"))
+    const upgraded = (await laptop.config()).profiles.upgrade
+    expect(upgraded?.token).not.toBe(legacy)
+    expect(upgraded?.agents?.claude).not.toBe(legacy)
+    expect(await whoami(laptop)).toMatchObject({ tenant: "upgrade", user: "mat" })
+    expect(await whoami(laptop, { CODELOOPS_AGENT: "claude" })).toMatchObject({ agent: "claude" })
   })
 })

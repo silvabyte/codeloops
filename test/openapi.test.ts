@@ -36,14 +36,14 @@ describe("OpenAPI generation", () => {
     expect(await readFile(SPEC_PATH, "utf8")).toBe(renderSpec())
   })
 
-  test("the spec is OpenAPI 3.1 with MIT license and bearer auth", () => {
+  test("the spec is OpenAPI 3.1 with MIT license and signed requests as the only auth", () => {
     expect(spec.openapi).toBe("3.1.0")
     expect(spec.info.title).toBe("CodeLoops")
     expect(spec.info.license?.name).toBe("MIT")
-    const bearer = spec.components.securitySchemes.bearer
-    expect(bearer?.type).toBe("http")
-    // HTTP auth scheme names are case-insensitive (RFC 9110).
-    expect(bearer?.scheme.toLowerCase()).toBe("bearer")
+    expect(Object.keys(spec.components.securitySchemes)).toEqual(["signed"])
+    const signed = spec.components.securitySchemes.signed
+    expect(signed?.type).toBe("http")
+    expect(signed?.scheme).toBe("CodeLoops-HMAC-SHA256")
   })
 
   test("every operation is present with a stable operationId", () => {
@@ -95,7 +95,7 @@ describe("OpenAPI generation", () => {
         continue
       }
       for (const op of Object.values(methods)) {
-        expect(op.security).toEqual([{ bearer: [] }, { signed: [] }])
+        expect(op.security).toEqual([{ signed: [] }])
         expect(op.responses["401"]).toBeDefined()
       }
     }

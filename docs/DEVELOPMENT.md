@@ -30,7 +30,7 @@ bun run web:dev      # landing page dev server; see packages/web/README.md
 | --- | --- |
 | `packages/api/src/schema.ts` | Domain schemas. Field names are also the NDJSON field names. |
 | `packages/api/src/index.ts` | `CodeLoopsApi`, auth middleware tag, `CurrentPrincipal`. |
-| `packages/api/src/signing.ts` | Request signing: key derivation, canonical string, header format. |
+| `packages/api/src/signing.ts` | Request signing: API key format, canonical string, header format. |
 | `packages/server/src/sessions.ts` | `SessionStore`: registry fold, append, search, pickup, query records. |
 | `packages/server/src/directory.ts` | Tenants, users, signup, login, API keys, invites. |
 | `packages/server/src/ndjson.ts` | Append-only NDJSON I/O. |
@@ -38,6 +38,7 @@ bun run web:dev      # landing page dev server; see packages/web/README.md
 | `packages/server/src/context.ts` | Markdown pickup briefing. |
 | `packages/server/src/http.ts` | Effect handlers and auth middleware. |
 | `packages/server/src/signing.ts` | Signed request verification and the nonce cache. |
+| `packages/server/src/vault.ts` | The server key file and sealing of API key secrets at rest. |
 | `packages/server/src/log.ts` | Structured server logs and secret redaction. |
 | `packages/server/src/trace.ts` | Request ids and the one-line-per-request log. |
 | `packages/cli/src/commands.ts` | CLI dispatch, session, init, serve, and admin commands. |
@@ -56,7 +57,7 @@ bun run web:dev      # landing page dev server; see packages/web/README.md
 | `packages/server/test/api.test.ts` | REST behavior, validation, no delete routes. |
 | `packages/server/test/tenancy.test.ts` | Tenant and user isolation, roles, key revocation. |
 | `packages/server/test/auth.test.ts` | Signup modes, invites, login, rate limit, API keys, isolation of self-service tenants. |
-| `packages/server/test/signing.test.ts` | Request signing: test vector, replay, stale and early timestamps, tampering, revoked keys, auth modes, client and CLI. |
+| `packages/server/test/signing.test.ts` | Request signing: test vector, key format, vault, replay, stale and early timestamps, tampering, unsigned and bearer rejection, revoked and pre-signing keys, client, CLI, and `scripts/sign-request.sh`. |
 | `packages/server/test/query.test.ts` | jq scopes, errors, sandbox, timeout. |
 | `test/openapi.test.ts` | Spec contents and spec/client drift. |
 | `packages/client/test/client.test.ts` | Generated client against a live server. |

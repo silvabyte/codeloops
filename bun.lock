@@ -43,6 +43,9 @@
     "packages/client": {
       "name": "@codeloops/client",
       "version": "0.2.0",
+      "dependencies": {
+        "@codeloops/api": "workspace:*",
+      },
     },
     "packages/server": {
       "name": "@codeloops/server",

@@ -16,6 +16,8 @@ chmod 700 "$data"
 install -m 755 dist/codeloops "$bin/codeloops.new"
 mv "$bin/codeloops.new" "$bin/codeloops"
 install -m 644 deploy/codeloops-server.service "$units/codeloops-server.service"
+# The unit sees $HOME read-only, so create the server key (mode 0600) here.
+"$bin/codeloops" admin server-key --data "$data" >/dev/null
 
 systemctl --user daemon-reload
 systemctl --user enable codeloops-server.service

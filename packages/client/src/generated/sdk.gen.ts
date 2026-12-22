@@ -47,26 +47,17 @@ export const authLogin = <ThrowOnError extends boolean = false>(options: Options
 /**
  * Who the API key belongs to.
  */
-export const sessionsMe = <ThrowOnError extends boolean = false>(options?: Options<SessionsMeData, ThrowOnError>): RequestResult<SessionsMeResponses, SessionsMeErrors, ThrowOnError> => (options?.client ?? client).get<SessionsMeResponses, SessionsMeErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/v1/me',
-    ...options
-});
+export const sessionsMe = <ThrowOnError extends boolean = false>(options?: Options<SessionsMeData, ThrowOnError>): RequestResult<SessionsMeResponses, SessionsMeErrors, ThrowOnError> => (options?.client ?? client).get<SessionsMeResponses, SessionsMeErrors, ThrowOnError>({ url: '/v1/me', ...options });
 
 /**
  * Find visible sessions, newest first. q matches title, project, summary, tags, agents, handoff notes, and entry text.
  */
-export const sessionsList = <ThrowOnError extends boolean = false>(options?: Options<SessionsListData, ThrowOnError>): RequestResult<SessionsListResponses, SessionsListErrors, ThrowOnError> => (options?.client ?? client).get<SessionsListResponses, SessionsListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/v1/sessions',
-    ...options
-});
+export const sessionsList = <ThrowOnError extends boolean = false>(options?: Options<SessionsListData, ThrowOnError>): RequestResult<SessionsListResponses, SessionsListErrors, ThrowOnError> => (options?.client ?? client).get<SessionsListResponses, SessionsListErrors, ThrowOnError>({ url: '/v1/sessions', ...options });
 
 /**
  * Create a session, optionally with its first entries.
  */
 export const sessionsCreate = <ThrowOnError extends boolean = false>(options: Options<SessionsCreateData, ThrowOnError>): RequestResult<SessionsCreateResponses, SessionsCreateErrors, ThrowOnError> => (options.client ?? client).post<SessionsCreateResponses, SessionsCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/sessions',
     ...options,
     headers: {
@@ -75,17 +66,12 @@ export const sessionsCreate = <ThrowOnError extends boolean = false>(options: Op
     }
 });
 
-export const sessionsGet = <ThrowOnError extends boolean = false>(options: Options<SessionsGetData, ThrowOnError>): RequestResult<SessionsGetResponses, SessionsGetErrors, ThrowOnError> => (options.client ?? client).get<SessionsGetResponses, SessionsGetErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/v1/sessions/{id}',
-    ...options
-});
+export const sessionsGet = <ThrowOnError extends boolean = false>(options: Options<SessionsGetData, ThrowOnError>): RequestResult<SessionsGetResponses, SessionsGetErrors, ThrowOnError> => (options.client ?? client).get<SessionsGetResponses, SessionsGetErrors, ThrowOnError>({ url: '/v1/sessions/{id}', ...options });
 
 /**
  * Update metadata or archive. Appends a registry event; nothing is overwritten.
  */
 export const sessionsUpdate = <ThrowOnError extends boolean = false>(options: Options<SessionsUpdateData, ThrowOnError>): RequestResult<SessionsUpdateResponses, SessionsUpdateErrors, ThrowOnError> => (options.client ?? client).patch<SessionsUpdateResponses, SessionsUpdateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/sessions/{id}',
     ...options,
     headers: {
@@ -94,17 +80,12 @@ export const sessionsUpdate = <ThrowOnError extends boolean = false>(options: Op
     }
 });
 
-export const sessionsEntries = <ThrowOnError extends boolean = false>(options: Options<SessionsEntriesData, ThrowOnError>): RequestResult<SessionsEntriesResponses, SessionsEntriesErrors, ThrowOnError> => (options.client ?? client).get<SessionsEntriesResponses, SessionsEntriesErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/v1/sessions/{id}/entries',
-    ...options
-});
+export const sessionsEntries = <ThrowOnError extends boolean = false>(options: Options<SessionsEntriesData, ThrowOnError>): RequestResult<SessionsEntriesResponses, SessionsEntriesErrors, ThrowOnError> => (options.client ?? client).get<SessionsEntriesResponses, SessionsEntriesErrors, ThrowOnError>({ url: '/v1/sessions/{id}/entries', ...options });
 
 /**
  * Append entries to the session log. Entries are immutable.
  */
 export const sessionsAppend = <ThrowOnError extends boolean = false>(options: Options<SessionsAppendData, ThrowOnError>): RequestResult<SessionsAppendResponses, SessionsAppendErrors, ThrowOnError> => (options.client ?? client).post<SessionsAppendResponses, SessionsAppendErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/sessions/{id}/entries',
     ...options,
     headers: {
@@ -116,17 +97,12 @@ export const sessionsAppend = <ThrowOnError extends boolean = false>(options: Op
 /**
  * The raw session log, one JSON entry per line.
  */
-export const sessionsNdjson = <ThrowOnError extends boolean = false>(options: Options<SessionsNdjsonData, ThrowOnError>): RequestResult<SessionsNdjsonResponses, SessionsNdjsonErrors, ThrowOnError> => (options.client ?? client).get<SessionsNdjsonResponses, SessionsNdjsonErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/v1/sessions/{id}/ndjson',
-    ...options
-});
+export const sessionsNdjson = <ThrowOnError extends boolean = false>(options: Options<SessionsNdjsonData, ThrowOnError>): RequestResult<SessionsNdjsonResponses, SessionsNdjsonErrors, ThrowOnError> => (options.client ?? client).get<SessionsNdjsonResponses, SessionsNdjsonErrors, ThrowOnError>({ url: '/v1/sessions/{id}/ndjson', ...options });
 
 /**
  * Leave a handoff note so another agent can continue.
  */
 export const sessionsHandoff = <ThrowOnError extends boolean = false>(options: Options<SessionsHandoffData, ThrowOnError>): RequestResult<SessionsHandoffResponses, SessionsHandoffErrors, ThrowOnError> => (options.client ?? client).post<SessionsHandoffResponses, SessionsHandoffErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/sessions/{id}/handoff',
     ...options,
     headers: {
@@ -139,7 +115,6 @@ export const sessionsHandoff = <ThrowOnError extends boolean = false>(options: O
  * Get the full context to continue a session and record that this agent picked it up.
  */
 export const sessionsPickup = <ThrowOnError extends boolean = false>(options: Options<SessionsPickupData, ThrowOnError>): RequestResult<SessionsPickupResponses, SessionsPickupErrors, ThrowOnError> => (options.client ?? client).post<SessionsPickupResponses, SessionsPickupErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/sessions/{id}/pickup',
     ...options,
     headers: {
@@ -152,7 +127,6 @@ export const sessionsPickup = <ThrowOnError extends boolean = false>(options: Op
  * One call for "pick up my XYZ session from Claude": finds the best visible match and picks it up.
  */
 export const sessionsFindAndPickup = <ThrowOnError extends boolean = false>(options: Options<SessionsFindAndPickupData, ThrowOnError>): RequestResult<SessionsFindAndPickupResponses, SessionsFindAndPickupErrors, ThrowOnError> => (options.client ?? client).post<SessionsFindAndPickupResponses, SessionsFindAndPickupErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/pickup',
     ...options,
     headers: {
@@ -165,7 +139,6 @@ export const sessionsFindAndPickup = <ThrowOnError extends boolean = false>(opti
  * Run a jq filter over the NDJSON records the caller can see.
  */
 export const sessionsQuery = <ThrowOnError extends boolean = false>(options: Options<SessionsQueryData, ThrowOnError>): RequestResult<SessionsQueryResponses, SessionsQueryErrors, ThrowOnError> => (options.client ?? client).post<SessionsQueryResponses, SessionsQueryErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/query',
     ...options,
     headers: {
@@ -177,17 +150,12 @@ export const sessionsQuery = <ThrowOnError extends boolean = false>(options: Opt
 /**
  * Active API keys: your own, or every key in the tenant for tenant admins.
  */
-export const accountKeys = <ThrowOnError extends boolean = false>(options?: Options<AccountKeysData, ThrowOnError>): RequestResult<AccountKeysResponses, AccountKeysErrors, ThrowOnError> => (options?.client ?? client).get<AccountKeysResponses, AccountKeysErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/v1/keys',
-    ...options
-});
+export const accountKeys = <ThrowOnError extends boolean = false>(options?: Options<AccountKeysData, ThrowOnError>): RequestResult<AccountKeysResponses, AccountKeysErrors, ThrowOnError> => (options?.client ?? client).get<AccountKeysResponses, AccountKeysErrors, ThrowOnError>({ url: '/v1/keys', ...options });
 
 /**
  * Issue another API key for yourself, for example one per agent.
  */
 export const accountCreateKey = <ThrowOnError extends boolean = false>(options: Options<AccountCreateKeyData, ThrowOnError>): RequestResult<AccountCreateKeyResponses, AccountCreateKeyErrors, ThrowOnError> => (options.client ?? client).post<AccountCreateKeyResponses, AccountCreateKeyErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/keys',
     ...options,
     headers: {
@@ -199,17 +167,12 @@ export const accountCreateKey = <ThrowOnError extends boolean = false>(options: 
 /**
  * Revoke an API key. Members revoke their own keys; tenant admins revoke any key in the tenant.
  */
-export const accountRevokeKey = <ThrowOnError extends boolean = false>(options: Options<AccountRevokeKeyData, ThrowOnError>): RequestResult<AccountRevokeKeyResponses, AccountRevokeKeyErrors, ThrowOnError> => (options.client ?? client).post<AccountRevokeKeyResponses, AccountRevokeKeyErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/v1/keys/{id}/revoke',
-    ...options
-});
+export const accountRevokeKey = <ThrowOnError extends boolean = false>(options: Options<AccountRevokeKeyData, ThrowOnError>): RequestResult<AccountRevokeKeyResponses, AccountRevokeKeyErrors, ThrowOnError> => (options.client ?? client).post<AccountRevokeKeyResponses, AccountRevokeKeyErrors, ThrowOnError>({ url: '/v1/keys/{id}/revoke', ...options });
 
 /**
  * Set or change your password, so you can log in from a new machine.
  */
 export const accountSetPassword = <ThrowOnError extends boolean = false>(options: Options<AccountSetPasswordData, ThrowOnError>): RequestResult<AccountSetPasswordResponses, AccountSetPasswordErrors, ThrowOnError> => (options.client ?? client).post<AccountSetPasswordResponses, AccountSetPasswordErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/me/password',
     ...options,
     headers: {
@@ -218,17 +181,12 @@ export const accountSetPassword = <ThrowOnError extends boolean = false>(options
     }
 });
 
-export const usersList = <ThrowOnError extends boolean = false>(options?: Options<UsersListData, ThrowOnError>): RequestResult<UsersListResponses, UsersListErrors, ThrowOnError> => (options?.client ?? client).get<UsersListResponses, UsersListErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/v1/users',
-    ...options
-});
+export const usersList = <ThrowOnError extends boolean = false>(options?: Options<UsersListData, ThrowOnError>): RequestResult<UsersListResponses, UsersListErrors, ThrowOnError> => (options?.client ?? client).get<UsersListResponses, UsersListErrors, ThrowOnError>({ url: '/v1/users', ...options });
 
 /**
  * Tenant admins add users to their own tenant and receive an API key for them.
  */
 export const usersCreate = <ThrowOnError extends boolean = false>(options: Options<UsersCreateData, ThrowOnError>): RequestResult<UsersCreateResponses, UsersCreateErrors, ThrowOnError> => (options.client ?? client).post<UsersCreateResponses, UsersCreateErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/users',
     ...options,
     headers: {
@@ -241,7 +199,6 @@ export const usersCreate = <ThrowOnError extends boolean = false>(options: Optio
  * Tenant admins create a single-use invite code. Anyone holding it can sign up into this tenant.
  */
 export const usersInvite = <ThrowOnError extends boolean = false>(options: Options<UsersInviteData, ThrowOnError>): RequestResult<UsersInviteResponses, UsersInviteErrors, ThrowOnError> => (options.client ?? client).post<UsersInviteResponses, UsersInviteErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/invites',
     ...options,
     headers: {

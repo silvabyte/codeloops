@@ -1,4 +1,4 @@
-import { type AuthMode, type SignupMode, VERSION } from "@codeloops/api"
+import { type SignupMode, VERSION } from "@codeloops/api"
 import { HttpRouter } from "effect/http"
 
 import { Directory } from "./directory.ts"
@@ -9,23 +9,24 @@ import { type Logger, silentLogger } from "./log.ts"
 import { SessionStore } from "./sessions.ts"
 import { NonceCache } from "./signing.ts"
 import { traced } from "./trace.ts"
+import { Vault } from "./vault.ts"
 
-/**
- * signup defaults to invite: a private server where only invited users join.
- * auth defaults to any: bearer tokens and signed requests are both accepted.
- */
-export const makeServices = (
-  dataDir: string,
-  options: { readonly signup?: SignupMode; readonly auth?: AuthMode; readonly logger?: Logger } = {},
-): Services => {
+export interface ServiceOptions {
+  /** Seals API key secrets at rest. See vault.ts. */
+  readonly vault: Vault
+  /** Defaults to invite: a private server where only invited users join. */
+  readonly signup?: SignupMode
+  readonly logger?: Logger
+}
+
+export const makeServices = (dataDir: string, options: ServiceOptions): Services => {
   const layout = new Layout(dataDir)
   return {
-    directory: new Directory(layout),
+    directory: new Directory(layout, options.vault),
     sessions: new SessionStore(layout),
     jq: new Jq(),
     signup: options.signup ?? "invite",
     logger: options.logger ?? silentLogger,
-    auth: options.auth ?? "any",
     nonces: new NonceCache(),
   }
 }
@@ -34,8 +35,9 @@ export interface ServeOptions {
   readonly dataDir: string
   readonly hostname: string
   readonly port: number
+  /** Server key file; created on first start. See Vault.load. */
+  readonly serverKeyFile: string
   readonly signup?: SignupMode
-  readonly auth?: AuthMode
   /** Defaults to silent. The CLI passes loggerFromEnv(process.env). */
   readonly logger?: Logger
 }
@@ -54,8 +56,8 @@ export const fetchHandler = (services: Services) => {
 export const serve = async (options: ServeOptions): Promise<void> => {
   const logger = options.logger ?? silentLogger
   const services = makeServices(options.dataDir, {
+    vault: await Vault.load(options.serverKeyFile),
     ...(options.signup === undefined ? {} : { signup: options.signup }),
-    ...(options.auth === undefined ? {} : { auth: options.auth }),
     logger,
   })
   const { handler, dispose } = fetchHandler(services)
@@ -69,7 +71,7 @@ export const serve = async (options: ServeOptions): Promise<void> => {
     version: VERSION,
     data: options.dataDir,
     signup: services.signup,
-    auth: services.auth,
+    serverKey: options.serverKeyFile,
     logLevel: logger.level,
     docs: "/docs",
   })

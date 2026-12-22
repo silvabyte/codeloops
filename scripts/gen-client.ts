@@ -10,7 +10,7 @@ import { createClient } from "@hey-api/openapi-ts"
 
 const root = join(import.meta.dir, "..")
 
-/** Security schemes the generator does not support. The client facade signs requests itself. */
+/** The signature scheme is not one the generator supports; the client facade signs every request itself. */
 const FACADE_SCHEMES = ["signed"]
 
 interface Spec {

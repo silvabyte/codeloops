@@ -42,7 +42,7 @@
         "security": [],
         "responses": {
           "201": {
-            "description": "A new API key. Sign requests with it (scheme CodeLoops-HMAC-SHA256) or send it as `Authorization: Bearer <token>` where the server allows. It is shown once; only its hash is stored.",
+            "description": "A new API key (`cl_...`). Sign every request with it (scheme CodeLoops-HMAC-SHA256); it is never sent. It is shown once; the server keeps only its secret, sealed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -95,7 +95,7 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "A new API key. Sign requests with it (scheme CodeLoops-HMAC-SHA256) or send it as `Authorization: Bearer <token>` where the server allows. It is shown once; only its hash is stored.",
+            "description": "A new API key (`cl_...`). Sign every request with it (scheme CodeLoops-HMAC-SHA256); it is never sent. It is shown once; the server keeps only its secret, sealed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -147,9 +147,6 @@
         "parameters": [],
         "security": [
           {
-            "bearer": []
-          },
-          {
             "signed": []
           }
         ],
@@ -186,9 +183,6 @@
         "operationId": "sessions.create",
         "parameters": [],
         "security": [
-          {
-            "bearer": []
-          },
           {
             "signed": []
           }
@@ -298,9 +292,6 @@
         ],
         "security": [
           {
-            "bearer": []
-          },
-          {
             "signed": []
           }
         ],
@@ -346,9 +337,6 @@
           }
         ],
         "security": [
-          {
-            "bearer": []
-          },
           {
             "signed": []
           }
@@ -402,9 +390,6 @@
           }
         ],
         "security": [
-          {
-            "bearer": []
-          },
           {
             "signed": []
           }
@@ -481,9 +466,6 @@
           }
         ],
         "security": [
-          {
-            "bearer": []
-          },
           {
             "signed": []
           }
@@ -577,9 +559,6 @@
         ],
         "security": [
           {
-            "bearer": []
-          },
-          {
             "signed": []
           }
         ],
@@ -634,9 +613,6 @@
           }
         ],
         "security": [
-          {
-            "bearer": []
-          },
           {
             "signed": []
           }
@@ -693,9 +669,6 @@
           }
         ],
         "security": [
-          {
-            "bearer": []
-          },
           {
             "signed": []
           }
@@ -773,9 +746,6 @@
         ],
         "security": [
           {
-            "bearer": []
-          },
-          {
             "signed": []
           }
         ],
@@ -843,9 +813,6 @@
         "parameters": [],
         "security": [
           {
-            "bearer": []
-          },
-          {
             "signed": []
           }
         ],
@@ -902,9 +869,6 @@
         "operationId": "sessions.query",
         "parameters": [],
         "security": [
-          {
-            "bearer": []
-          },
           {
             "signed": []
           }
@@ -973,9 +937,6 @@
         "parameters": [],
         "security": [
           {
-            "bearer": []
-          },
-          {
             "signed": []
           }
         ],
@@ -1011,15 +972,12 @@
         "parameters": [],
         "security": [
           {
-            "bearer": []
-          },
-          {
             "signed": []
           }
         ],
         "responses": {
           "201": {
-            "description": "A new API key. Sign requests with it (scheme CodeLoops-HMAC-SHA256) or send it as `Authorization: Bearer <token>` where the server allows. It is shown once; only its hash is stored.",
+            "description": "A new API key (`cl_...`). Sign every request with it (scheme CodeLoops-HMAC-SHA256); it is never sent. It is shown once; the server keeps only its secret, sealed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1070,9 +1028,6 @@
         ],
         "security": [
           {
-            "bearer": []
-          },
-          {
             "signed": []
           }
         ],
@@ -1120,9 +1075,6 @@
         "parameters": [],
         "security": [
           {
-            "bearer": []
-          },
-          {
             "signed": []
           }
         ],
@@ -1162,9 +1114,6 @@
         "operationId": "users.list",
         "parameters": [],
         "security": [
-          {
-            "bearer": []
-          },
           {
             "signed": []
           }
@@ -1210,15 +1159,12 @@
         "parameters": [],
         "security": [
           {
-            "bearer": []
-          },
-          {
             "signed": []
           }
         ],
         "responses": {
           "201": {
-            "description": "A new API key. Sign requests with it (scheme CodeLoops-HMAC-SHA256) or send it as `Authorization: Bearer <token>` where the server allows. It is shown once; only its hash is stored.",
+            "description": "A new API key (`cl_...`). Sign every request with it (scheme CodeLoops-HMAC-SHA256); it is never sent. It is shown once; the server keeps only its secret, sealed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1279,9 +1225,6 @@
         "operationId": "users.invite",
         "parameters": [],
         "security": [
-          {
-            "bearer": []
-          },
           {
             "signed": []
           }
@@ -1487,7 +1430,7 @@
           "token"
         ],
         "additionalProperties": false,
-        "description": "A new API key. Sign requests with it (scheme CodeLoops-HMAC-SHA256) or send it as `Authorization: Bearer <token>` where the server allows. It is shown once; only its hash is stored."
+        "description": "A new API key (`cl_...`). Sign every request with it (scheme CodeLoops-HMAC-SHA256); it is never sent. It is shown once; the server keeps only its secret, sealed."
       },
       "AgentName": {
         "type": "string",
@@ -2336,26 +2279,14 @@
           },
           "signup": {
             "$ref": "#/components/schemas/SignupMode"
-          },
-          "auth": {
-            "$ref": "#/components/schemas/AuthMode"
           }
         },
         "required": [
           "ok",
           "version",
-          "signup",
-          "auth"
+          "signup"
         ],
         "additionalProperties": false
-      },
-      "AuthMode": {
-        "type": "string",
-        "enum": [
-          "any",
-          "signed"
-        ],
-        "description": "any: requests may send the API key as a bearer token or sign with it. signed: only signed requests are accepted; bearer tokens get 401."
       },
       "SignupMode": {
         "type": "string",
@@ -2367,12 +2298,8 @@
       }
     },
     "securitySchemes": {
-      "bearer": {
-        "type": "http",
-        "scheme": "Bearer"
-      },
       "signed": {
-        "description": "Nonce request signing. The API key never leaves the client: `Authorization: CodeLoops-HMAC-SHA256 Credential=<id>, Timestamp=<unix seconds>, Nonce=<16-128 base64url chars>, Signature=<hex HMAC-SHA256>`. Timestamps must be within 300 seconds of the server clock and each nonce is accepted once. See packages/api/src/signing.ts for the derivation and canonical string.",
+        "description": "Every request is signed with the API key, which never goes on the wire. An API key is `cl_<id>_<secret>`: key id `tok_<id>`, and a 32 byte base64url secret. Send `Authorization: CodeLoops-HMAC-SHA256 Credential=<key id>, Timestamp=<unix seconds>, Nonce=<16-128 base64url chars>, Signature=<hex>`, where Signature is hex(HMAC-SHA256(secret, canonical)) and canonical joins with newlines: CODELOOPS-HMAC-SHA256, key id, timestamp, nonce, METHOD, path, query without \"?\", hex(SHA-256(body)). Timestamps must be within 300 seconds of the server clock, and each nonce is accepted once per key. `codeloops sign` prints the header; packages/api/src/signing.ts is the reference implementation.",
         "type": "http",
         "scheme": "CodeLoops-HMAC-SHA256"
       }

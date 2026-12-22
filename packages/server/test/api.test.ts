@@ -23,15 +23,15 @@ describe("REST API", () => {
   test("health is public and reports the version", async () => {
     const response = await server.call("GET", "/health")
     expect(response.status).toBe(200)
-    expect(response.body).toEqual({ ok: true, version: "0.2.0", signup: "invite", auth: "any" })
+    expect(response.body).toEqual({ ok: true, version: "0.2.0", signup: "invite" })
   })
 
   test("every /v1 route except signup and login requires a valid API key", async () => {
     for (const path of ["/v1/me", "/v1/sessions", "/v1/users", "/v1/keys"]) {
       expect((await server.call("GET", path)).status).toBe(401)
-      const bad = await server.call("GET", path, { token: "cl_not-a-real-token" })
-      expect(bad.status).toBe(401)
-      expect(bad.body).toMatchObject({ _tag: "Unauthorized" })
+      const bearer = await fetch(`${server.url}${path}`, { headers: { authorization: `Bearer ${token}` } })
+      expect(bearer.status).toBe(401)
+      expect(await bearer.json()).toMatchObject({ _tag: "Unauthorized" })
     }
   })
 

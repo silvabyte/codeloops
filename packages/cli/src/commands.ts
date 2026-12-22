@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises"
 import { VERSION } from "@codeloops/api"
-import { type CodeLoopsClient, CodeLoopsError, type Session } from "@codeloops/client"
-import { Directory, fingerprint, Layout, loggerFromEnv, serve } from "@codeloops/server"
+import { signRequest } from "@codeloops/api/signing"
+import { type CodeLoopsClient, CodeLoopsError, type Session, signingKeyFor } from "@codeloops/client"
+import { Directory, fingerprint, Layout, loggerFromEnv, serve, Vault } from "@codeloops/server"
 
 import { accountCommands, invitePrompt } from "./account.ts"
 import {
@@ -17,7 +18,7 @@ import {
   resolveTraced,
   UsageError,
 } from "./cli-kit.ts"
-import { configPath, defaultDataDir, NotConnected, readConfig, saveProfile } from "./config.ts"
+import { configPath, defaultDataDir, defaultServerKeyFile, NotConnected, readConfig, saveProfile } from "./config.ts"
 import { createTracer, safeFlags } from "./trace.ts"
 import { parseTranscript } from "./transcript.ts"
 
@@ -38,6 +39,7 @@ Connect (agents start here)
   codeloops use T | whoami | logout [--tenant T] | passwd --password P | prompt
   codeloops keys [list] | keys create [--agent A] | keys revoke KEY_ID
   codeloops invite [--admin] [--for USER] [--ttl HOURS] [--json]    tenant admins: invite a user or agent
+  codeloops sign METHOD URL|PATH [--file F|-]                        print a signed Authorization header for curl
 
 Sessions
   codeloops save --title T [--project P] [--summary S] [--tag X]... [--shared]
@@ -53,14 +55,13 @@ Sessions
 
 Server
   codeloops init [--tenant T] [--user U] [--url URL] [--data DIR]   create a tenant + admin locally and connect
-  codeloops serve [--host H] [--port P] [--data DIR] [--signup invite|open] [--auth any|signed]
+  codeloops serve [--host H] [--port P] [--data DIR] [--signup invite|open] [--server-key FILE]
                     invite (default): private server, users join by invite code
                     open: anyone can sign up and create a new tenant
-                    --auth any (default): accept signed requests and bearer API keys
-                    --auth signed: accept only signed requests (CODELOOPS_AUTH)
   codeloops users list | users add USER [--admin] [--agent A]        (tenant admins, over REST)
   codeloops admin tenants | admin tenant add T | admin user add T U [--admin] [--agent A]
   codeloops admin invite T [--admin] [--for USER] | admin key issue T U [--agent A] | admin key revoke KEY_ID
+  codeloops admin server-key          create the server key if missing and print its path
                                                                      (operator, local --data DIR)
 
 Debugging
@@ -72,6 +73,8 @@ Debugging
 Common flags: --tenant T (or CODELOOPS_TENANT) picks a connection, --agent NAME (or CODELOOPS_AGENT),
 --url, --token (an API key), --json. Passwords: --password P, --password - (stdin), or CODELOOPS_PASSWORD.
 Config: ${"$"}CODELOOPS_CONFIG or ~/.config/codeloops/config.json. Data: ${"$"}CODELOOPS_DATA or ~/.local/share/codeloops.
+Server key (seals API key secrets; serve, init, admin): --server-key, ${"$"}CODELOOPS_SERVER_KEY_FILE,
+or ~/.config/codeloops/server.key. Created on first use. Losing it invalidates every API key.
 `
 
 const line = (session: Session): string => {
@@ -300,13 +303,20 @@ const sessionCommands: Record<string, (ctx: Context) => Promise<void>> = {
   },
 }
 
-const directory = (io: Io, flags: Flags) => new Directory(new Layout(flags.data ?? defaultDataDir(io.env)))
+const serverKeyFile = (io: Io, flags: Flags): string => flags["server-key"] ?? defaultServerKeyFile(io.env)
+
+/** The local directory an operator manages, opened with the server key. */
+const directory = async (io: Io, flags: Flags): Promise<Directory> =>
+  new Directory(new Layout(flags.data ?? defaultDataDir(io.env)), await Vault.load(serverKeyFile(io, flags)))
 
 const adminCommands = async ({ io, flags, args }: Context): Promise<void> => {
-  const dir = directory(io, flags)
+  const dir = await directory(io, flags)
   const [noun, verb, a, b] = args
   const role = flags.admin ? "admin" : "member"
-  if (noun === "tenants") {
+  if (noun === "server-key") {
+    // Loading the vault creates the key when missing; deploy scripts run this before a sandboxed serve.
+    io.out(`${serverKeyFile(io, flags)}\n`)
+  } else if (noun === "tenants") {
     io.out(`${(await dir.listTenants()).join("\n")}\n`)
   } else if (noun === "tenant" && verb === "add") {
     await dir.createTenant(need(a, "admin tenant add needs a tenant"))
@@ -329,7 +339,7 @@ const adminCommands = async ({ io, flags, args }: Context): Promise<void> => {
     io.err(`\nGive the agent:\n\n${invitePrompt(url, tenant, invite.user, invite.code)}\n`)
   } else {
     throw new UsageError(
-      "admin: tenants | tenant add T | user add T U | invite T [--for U] | key issue T U | key revoke KEY_ID",
+      "admin: server-key | tenants | tenant add T | user add T U | invite T [--for U] | key issue T U | key revoke KEY_ID",
     )
   }
 }
@@ -340,7 +350,7 @@ const isKey = (noun: string | undefined) => noun === "key" || noun === "token"
 /** First run on the server machine: one tenant, one admin user, connection saved as a profile. */
 const init = async ({ io, flags }: Context): Promise<void> => {
   const data = flags.data ?? defaultDataDir(io.env)
-  const dir = new Directory(new Layout(data))
+  const dir = await directory(io, flags)
   const tenant = flags.tenant ?? "personal"
   const user = flags.user ?? (io.env.USER ?? "me").toLowerCase().replace(/[^a-z0-9._-]/g, "-")
   if (!(await dir.hasTenant(tenant))) {
@@ -375,17 +385,13 @@ const serveCommand = async ({ io, flags }: Context): Promise<void> => {
   if (signup !== "invite" && signup !== "open") {
     throw new UsageError("--signup must be invite or open")
   }
-  const auth = flags.auth ?? io.env.CODELOOPS_AUTH ?? "any"
-  if (auth !== "any" && auth !== "signed") {
-    throw new UsageError("--auth must be any or signed")
-  }
   const env = flags.debug ? { ...io.env, CODELOOPS_LOG_LEVEL: "debug" } : io.env
   await serve({
     dataDir: flags.data ?? defaultDataDir(io.env),
     hostname: flags.host ?? "127.0.0.1",
     port,
     signup,
-    auth,
+    serverKeyFile: serverKeyFile(io, flags),
     logger: loggerFromEnv(env),
   })
 }
@@ -413,14 +419,10 @@ const doctor = async (ctx: Context): Promise<void> => {
     agent: resolved.agent,
     key: resolved.token === undefined ? "none" : `${resolved.keySource} (fingerprint ${fingerprint(resolved.token)})`,
   }
-  const client = clientFor(ctx, resolved.url, resolved.token)
   const checks: Record<string, Check> = {}
   try {
-    const health = await client.health()
-    checks.server = {
-      ok: true,
-      detail: `version ${health.version}, signup ${health.signup}, auth ${health.auth ?? "bearer only"}`,
-    }
+    const health = await clientFor(ctx, resolved.url).health()
+    checks.server = { ok: true, detail: `version ${health.version}, signup ${health.signup}` }
   } catch (error) {
     checks.server = { ok: false, detail: error instanceof Error ? error.message : String(error) }
   }
@@ -428,7 +430,7 @@ const doctor = async (ctx: Context): Promise<void> => {
     checks.auth = { ok: false, detail: "no API key. Run: codeloops connect --tenant T --user U --agent A" }
   } else if (checks.server?.ok) {
     try {
-      const me = await client.me()
+      const me = await clientFor(ctx, resolved.url, resolved.token).me()
       checks.auth = {
         ok: true,
         detail: `${me.user} (${me.role}) in ${me.tenant}${me.agent === undefined ? "" : `, agent ${me.agent}`}, key ${me.keyId ?? "-"}`,
@@ -465,6 +467,23 @@ Client side: grep ${trace.id} ${trace.logFile ?? "<log file off>"}
 
 class DoctorFailed extends Error {}
 
+/** Print the Authorization header for one request, so curl and other raw HTTP clients can call the API. */
+const sign = async (ctx: Context): Promise<void> => {
+  const { io, flags, args } = ctx
+  const method = need(args[0], "sign needs METHOD and URL (or a path like /v1/me)").toUpperCase()
+  const target = need(args[1], "sign needs METHOD and URL (or a path like /v1/me)")
+  const resolved = await resolveTraced(ctx)
+  const token = need(resolved.token, "no API key. Run: codeloops connect --tenant T --user U --agent A")
+  const body =
+    flags.file === undefined
+      ? new Uint8Array()
+      : flags.file === "-"
+        ? new TextEncoder().encode(await io.stdin())
+        : new Uint8Array(await readFile(flags.file))
+  const url = new URL(target, resolved.url).href
+  io.out(`${await signRequest(signingKeyFor(token), { method, url, body })}\n`)
+}
+
 /** Run the CLI. Returns the process exit code. */
 export const run = async (argv: ReadonlyArray<string>, io: Io): Promise<number> => {
   let parsed: ReturnType<typeof parse>
@@ -490,7 +509,9 @@ export const run = async (argv: ReadonlyArray<string>, io: Io): Promise<number> 
           ? adminCommands
           : command === "doctor"
             ? doctor
-            : (sessionCommands[command] ?? accountCommands[command])
+            : command === "sign"
+              ? sign
+              : (sessionCommands[command] ?? accountCommands[command])
   if (handler === undefined) {
     io.err(`unknown command: ${command}\n\n${HELP}`)
     return 2

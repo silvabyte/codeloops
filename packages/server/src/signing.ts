@@ -3,53 +3,75 @@ import { parseAuthorization, SIGNATURE_WINDOW_SECONDS, sameHex, signatureFor } f
 
 import type { Directory } from "./directory.ts"
 
-const DEFAULT_MAX_NONCES = 100_000
+/** Nonces one key may have live in the window: about 33 requests a second, sustained. */
+const DEFAULT_MAX_PER_KEY = 10_000
 
 /**
- * Nonces seen in the signature window, per signing credential. A nonce is
- * remembered until its timestamp leaves the window, after which the
- * timestamp check rejects it anyway. The cache lives in memory, so requests
- * signed before it was created are rejected: a restart cannot reopen the
- * window for a captured request.
+ * Nonces seen in the signature window, per key. A nonce is remembered until
+ * its timestamp leaves the window, after which the timestamp check rejects
+ * it anyway. Each key has its own budget, so one busy key cannot crowd out
+ * the others. The cache lives in memory, so requests signed before it was
+ * created are rejected: a restart cannot reopen the window for a captured
+ * request.
  */
 export class NonceCache {
-  private readonly seen = new Map<string, number>()
+  private readonly seen = new Map<string, Map<string, number>>()
   /** Unix seconds. Signatures older than this are rejected. */
   readonly startedAt: number
 
   constructor(
-    private readonly max = DEFAULT_MAX_NONCES,
+    private readonly maxPerKey = DEFAULT_MAX_PER_KEY,
     clock: () => number = Date.now,
   ) {
     this.startedAt = Math.floor(clock() / 1000)
   }
 
+  /** Live nonces across all keys. */
   get size(): number {
-    return this.seen.size
+    let total = 0
+    for (const nonces of this.seen.values()) {
+      total += nonces.size
+    }
+    return total
   }
 
-  /** Record a nonce. ok on first use, replayed on reuse, full when the cache is at capacity. */
-  use(credential: string, nonce: string, timestamp: number, now: number): "ok" | "replayed" | "full" {
-    const id = `${credential}:${nonce}`
-    const expires = this.seen.get(id)
+  /** Record a nonce. ok on first use, replayed on reuse, full when the key is at its budget. */
+  use(keyId: string, nonce: string, timestamp: number, now: number): "ok" | "replayed" | "full" {
+    let nonces = this.seen.get(keyId)
+    if (nonces === undefined) {
+      this.prune(now)
+      nonces = new Map()
+      this.seen.set(keyId, nonces)
+    }
+    const expires = nonces.get(nonce)
     if (expires !== undefined && expires >= now) {
       return "replayed"
     }
-    if (this.seen.size >= this.max) {
-      this.prune(now)
-      if (this.seen.size >= this.max) {
+    if (nonces.size >= this.maxPerKey) {
+      expire(nonces, now)
+      if (nonces.size >= this.maxPerKey) {
         return "full"
       }
     }
-    this.seen.set(id, timestamp + SIGNATURE_WINDOW_SECONDS)
+    nonces.set(nonce, timestamp + SIGNATURE_WINDOW_SECONDS)
     return "ok"
   }
 
+  /** Drop expired nonces and keys left with none. */
   private prune(now: number): void {
-    for (const [id, expires] of this.seen) {
-      if (expires < now) {
-        this.seen.delete(id)
+    for (const [keyId, nonces] of this.seen) {
+      expire(nonces, now)
+      if (nonces.size === 0) {
+        this.seen.delete(keyId)
       }
+    }
+  }
+}
+
+const expire = (nonces: Map<string, number>, now: number): void => {
+  for (const [nonce, expires] of nonces) {
+    if (expires < now) {
+      nonces.delete(nonce)
     }
   }
 }
@@ -72,9 +94,9 @@ const reject = (reason: string, keyId?: string): Verified => ({
 })
 
 /**
- * Verify a signed request: header format, freshness, signature, then the
- * nonce. The nonce is only recorded once the signature checks out, so callers
- * without the key cannot fill the cache.
+ * Verify a signed request: header format, freshness, key, signature, then
+ * the nonce. The nonce is only recorded once the signature checks out, so
+ * callers without the key cannot fill the cache.
  */
 export const verifySigned = async (
   directory: Directory,
@@ -82,22 +104,24 @@ export const verifySigned = async (
   request: SignedRequest,
   clock: () => number = Date.now,
 ): Promise<Verified> => {
+  if (request.authorization === "") {
+    return reject("missing request signature")
+  }
   const parts = parseAuthorization(request.authorization)
   if (parts === undefined) {
-    return reject("malformed signature header")
+    return reject("malformed or unsupported Authorization header")
   }
   const now = Math.floor(clock() / 1000)
   if (Math.abs(now - parts.timestamp) > SIGNATURE_WINDOW_SECONDS) {
-    return reject(`signature timestamp is outside the ${SIGNATURE_WINDOW_SECONDS}s window; check the client clock`)
+    return reject(`timestamp is outside the ${SIGNATURE_WINDOW_SECONDS}s window; check the client clock`)
   }
   if (parts.timestamp < nonces.startedAt) {
-    return reject("signature predates the server start; sign the request again")
+    return reject("signed before the server started; sign the request again")
   }
   const caller = await directory.signingKey(parts.credential)
   if (caller === undefined) {
-    return reject("unknown or revoked API key")
+    return reject("unknown or revoked API key", parts.credential)
   }
-  const keyId = caller.principal.keyId
   const expected = await signatureFor(caller.key, {
     method: request.method,
     url: request.url,
@@ -106,14 +130,14 @@ export const verifySigned = async (
     nonce: parts.nonce,
   })
   if (!sameHex(expected, parts.signature)) {
-    return reject("signature does not match the request", keyId)
+    return reject("signature does not match the request", parts.credential)
   }
   const used = nonces.use(parts.credential, parts.nonce, parts.timestamp, now)
   if (used === "replayed") {
-    return reject("nonce already used; replayed request", keyId)
+    return reject("nonce already used; replayed request", parts.credential)
   }
   if (used === "full") {
-    return reject("too many signed requests in the window; retry shortly", keyId)
+    return reject("too many signed requests for this key in the window; retry shortly", parts.credential)
   }
   return { ok: true, principal: caller.principal }
 }

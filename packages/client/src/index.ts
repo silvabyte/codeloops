@@ -6,7 +6,7 @@
  * friendlier facade: one configured client, methods that return data or
  * throw a {@link CodeLoopsError}.
  */
-import { type SigningKey, signingKey, signRequest } from "@codeloops/api/signing"
+import { parseApiKey, type SigningKey, signRequest } from "@codeloops/api/signing"
 
 import { createClient, createConfig } from "./generated/client/index.ts"
 import * as sdk from "./generated/sdk.gen.ts"
@@ -46,14 +46,11 @@ export class CodeLoopsError extends Error {
 
 export interface ClientOptions {
   readonly baseUrl: string
-  /** API key. signup and login work without one. */
-  readonly token?: string
   /**
-   * How the API key authenticates requests. signed (default): each request is
-   * signed with a fresh nonce and the key never goes on the wire. bearer: the
-   * key is sent as `Authorization: Bearer`, for servers older than 0.3.
+   * API key (`cl_...`). Every request is signed with it and a fresh nonce; the
+   * key itself never goes on the wire. signup and login work without one.
    */
-  readonly auth?: "signed" | "bearer"
+  readonly token?: string
   /** Swap the transport, for example to call an in-process handler in tests. */
   readonly fetch?: typeof fetch
 }
@@ -86,33 +83,41 @@ const numbers = <T extends Record<string, unknown>>(
       .map(([key, value]) => [key, typeof value === "number" ? String(value) : value]),
   ) as { [K in keyof T]: T[K] extends number | undefined ? string : T[K] }
 
-/** Sign every request that carries no Authorization header of its own. */
-const signer = (token: string) => {
-  let key: Promise<SigningKey> | undefined
-  return async (request: Request): Promise<Request> => {
-    if (request.headers.has("authorization")) {
-      return request
-    }
-    key ??= signingKey(token)
+/** Sign every request with the key and a fresh nonce. */
+const signer =
+  (key: SigningKey) =>
+  async (request: Request): Promise<Request> => {
     const body = new Uint8Array(await request.clone().arrayBuffer())
-    const authorization = await signRequest(await key, { method: request.method, url: request.url, body })
+    const authorization = await signRequest(key, { method: request.method, url: request.url, body })
     const signed = new Request(request)
     signed.headers.set("authorization", authorization)
     return signed
   }
+
+/**
+ * The API key's signing key. Throws a CodeLoopsError for strings that are not
+ * CodeLoops API keys, such as keys issued before request signing.
+ */
+export const signingKeyFor = (token: string): SigningKey => {
+  const key = parseApiKey(token)
+  if (key === undefined) {
+    throw new CodeLoopsError(401, {
+      _tag: "Unauthorized",
+      message: "not a CodeLoops API key (cl_<id>_<secret>); keys issued before request signing must be replaced",
+    })
+  }
+  return key
 }
 
 export const createCodeLoopsClient = (options: ClientOptions) => {
-  const bearer = options.token !== undefined && options.auth === "bearer"
   const client = createClient(
     createConfig({
       baseUrl: options.baseUrl.replace(/\/+$/, ""),
-      ...(bearer ? { auth: options.token } : {}),
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     }),
   )
-  if (options.token !== undefined && !bearer) {
-    client.interceptors.request.use(signer(options.token))
+  if (options.token !== undefined) {
+    client.interceptors.request.use(signer(signingKeyFor(options.token)))
   }
   return {
     client,

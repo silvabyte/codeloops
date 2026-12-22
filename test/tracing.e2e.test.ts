@@ -8,7 +8,7 @@ import { readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { createLogger, REDACTED, redact, scrub } from "@codeloops/server"
 
-import { addUser, runCli, startServer, type TestServer, tempDir } from "./helpers.ts"
+import { addUser, runCli, signed, startServer, type TestServer, tempDir } from "./helpers.ts"
 
 const PASSWORD = "correct-horse-battery"
 const serverLines: string[] = []
@@ -47,16 +47,32 @@ describe("server request tracing", () => {
     expect(none.headers.get("x-request-id")).toMatch(/^srv-/)
   })
 
-  test("a rejected API key logs a fingerprint, never the key", async () => {
-    const key = "cl_thisIsNotARealKeyButLooksLikeOne"
-    const response = await fetch(`${server.url}/v1/me`, {
+  test("a rejected request logs why and the public key id, never a key", async () => {
+    const key = await addUser(server.services, "rejects", "mat")
+    const bearer = await fetch(`${server.url}/v1/me`, {
       headers: { authorization: `Bearer ${key}`, "x-request-id": "t-badkey.1" },
     })
-    expect(response.status).toBe(401)
-    const line = json(serverLines).find((l) => l.req === "t-badkey.1" && l.event === "http.request")
-    expect(line).toMatchObject({ status: 401, auth: "rejected", error: "Unauthorized" })
-    expect(line?.keyfp).toMatch(/^[0-9a-f]{10}$/)
-    expect(serverLines.join("\n")).not.toContain(key)
+    expect(bearer.status).toBe(401)
+    const authorization = (await signed(key, "GET", `${server.url}/v1/me`)).replace(
+      /Signature=\w+/,
+      `Signature=${"0".repeat(64)}`,
+    )
+    const forged = await fetch(`${server.url}/v1/me`, { headers: { authorization, "x-request-id": "t-badkey.2" } })
+    expect(forged.status).toBe(401)
+    const lines = json(serverLines).filter((l) => l.event === "http.request")
+    expect(lines.find((l) => l.req === "t-badkey.1")).toMatchObject({
+      status: 401,
+      auth: "rejected",
+      reason: expect.stringContaining("malformed or unsupported Authorization header"),
+      error: "Unauthorized",
+    })
+    expect(lines.find((l) => l.req === "t-badkey.2")).toMatchObject({
+      status: 401,
+      auth: "rejected",
+      reason: expect.stringContaining("signature does not match the request"),
+      keyId: expect.stringMatching(/^tok_/),
+    })
+    expect(serverLines.join("\n")).not.toContain(key.slice(3))
   })
 })
 
@@ -145,7 +161,9 @@ describe("CLI to server", () => {
   })
 
   test("a failed command prints its trace id, and doctor checks the whole path", async () => {
-    const bad = await runCli(["find"], { ...env, CODELOOPS_TOKEN: "cl_revokedOrMadeUpKeyValue" })
+    const revoked = await server.services.directory.issueToken("tracing", "mat", "gone")
+    await server.services.directory.revokeToken(revoked.keyId)
+    const bad = await runCli(["find"], { ...env, CODELOOPS_TOKEN: revoked.token })
     expect(bad.code).toBe(1)
     const trace = /trace (cli-[0-9a-f]+)/.exec(bad.stderr)?.[1]
     expect(trace).toBeDefined()

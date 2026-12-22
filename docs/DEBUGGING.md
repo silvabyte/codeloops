@@ -4,7 +4,7 @@ Every CLI run gets a trace id like `cli-3f9a1c2b7e`. Each HTTP call it makes
 sends `x-request-id: <trace>.<n>`, the server logs that id on its line for the
 request and echoes it back. One grep finds both sides of a run.
 
-Logs never contain passwords, API keys, bearer tokens, or invite codes. Keys
+Logs never contain passwords, API keys, signatures, or invite codes. Keys
 show up only as a key id (`tok_...`) or a fingerprint (first 10 hex chars of
 their SHA-256), which `codeloops doctor` also prints.
 
