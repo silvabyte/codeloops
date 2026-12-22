@@ -36,6 +36,7 @@ directory to `packages/web/dist`.
 | --- | --- |
 | `index.html` | Page markup and all copy. Each story beat has `data-in` and `data-out` scroll positions. |
 | `src/story.ts` | Scenes, timeline moments, agents, scraps, and log lines. |
+| `src/icons.ts` | Inline SVG brand marks for each agent, from [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT). |
 | `src/motion.ts` | Pure helpers: eased keyframes, the loop path, typing. Unit tested. |
 | `src/main.ts` | Reads scroll progress through the sticky stage and renders each frame. |
 | `src/styles.css` | Visual design. Without JavaScript the story falls back to a stacked page. |

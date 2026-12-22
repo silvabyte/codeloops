@@ -1,4 +1,5 @@
 // Scroll-driven story: one sticky stage, every element scrubbed by scroll progress.
+import { agentIcon, isAgentId } from "./icons.ts"
 import {
   clamp,
   easeInOut,
@@ -96,12 +97,18 @@ function mount(): void {
   const segments = loopSegments(AGENTS.map((_, i) => ringPoint(i)))
   loopPath.setAttribute("d", segmentsToPath(segments, 10))
 
+  for (const slot of stage.querySelectorAll<HTMLElement>("[data-icon]")) {
+    const id = slot.dataset.icon ?? ""
+    if (!isAgentId(id)) throw new Error(`unknown agent icon ${id}`)
+    slot.replaceWith(agentIcon(id))
+  }
+
   const agentsRoot = must<HTMLElement>(stage, "[data-agents]")
   const agents = AGENTS.map((agent, index) => {
     const node = el("div", `win win--${agent.kind}`)
     node.dataset.agent = agent.id
     const bar = el("p", "win__bar")
-    bar.append(el("span", "dots"), agent.name)
+    bar.append(el("span", "dots"), agentIcon(agent.id), agent.name)
     const body = el("div", "win__body")
     body.append(el("p", "win__before", agent.before), el("p", "win__after", "Connected to codeloops"))
     node.append(bar, body)

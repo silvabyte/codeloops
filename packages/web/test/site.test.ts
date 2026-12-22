@@ -3,6 +3,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { buildSite } from "../src/build.ts"
+import { isAgentId, MARKS } from "../src/icons.ts"
 import { type Frame, loopSegments, pingPong, pointOnLoop, sample, typed, visibility, within } from "../src/motion.ts"
 import { AGENTS, packetFrames, ringPoint, SCENES, sceneAt, T } from "../src/story.ts"
 
@@ -78,6 +79,15 @@ describe("story", () => {
     expect(html).not.toContain("\u2014")
     expect(html).toContain("MIT license")
     expect(html).toContain('id="start"')
+  })
+})
+
+describe("icons", () => {
+  test("every agent and every icon slot in the markup has a brand mark", () => {
+    for (const agent of AGENTS) expect(MARKS[agent.id].path.length).toBeGreaterThan(0)
+    const slots = [...html.matchAll(/data-icon="([^"]+)"/g)].map((m) => m[1] ?? "")
+    expect(slots.length).toBeGreaterThan(0)
+    for (const id of slots) expect(isAgentId(id)).toBe(true)
   })
 })
 

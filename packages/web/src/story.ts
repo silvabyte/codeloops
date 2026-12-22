@@ -1,4 +1,5 @@
 // The landing page story: every timing is a fraction of the scroll through the stage.
+import type { AgentId } from "./icons.ts"
 import type { Frame, Point } from "./motion.ts"
 
 export type Pose = { x: number; y: number; r: number; s: number }
@@ -39,7 +40,7 @@ export const T = {
 } as const
 
 export type Agent = {
-  id: string
+  id: AgentId
   name: string
   kind: "term" | "chat"
   /** What the agent says while you are the clipboard. */
