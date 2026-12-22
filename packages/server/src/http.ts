@@ -20,6 +20,7 @@ import * as Redacted from "effect/Redacted"
 import type { Directory } from "./directory.ts"
 import type { Jq } from "./jq.ts"
 import { type Fields, fingerprint, type Logger, scrub } from "./log.ts"
+import type { RateLimiter } from "./ratelimit.ts"
 import type { SessionStore } from "./sessions.ts"
 import { annotate } from "./trace.ts"
 
@@ -31,6 +32,8 @@ export interface Services {
   readonly signup: SignupMode
   /** Structured server logs. See log.ts. */
   readonly logger: Logger
+  /** Per-client rate limits applied before routing, or undefined when off. See ratelimit.ts. */
+  readonly limiter: RateLimiter | undefined
 }
 
 type DomainError = NotFound | Forbidden | Conflict | InvalidQuery | Unauthorized | RateLimited

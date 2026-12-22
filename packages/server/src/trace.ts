@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect"
 import { HttpServerRequest } from "effect/http"
 
 import { type Fields, type Logger, scrub } from "./log.ts"
+import { clientAddress } from "./ratelimit.ts"
 
 export const REQUEST_ID_HEADER = "x-request-id"
 const VALID_ID = /^[A-Za-z0-9._:-]{1,80}$/
@@ -39,9 +40,8 @@ export const annotate = (fields: Fields): Effect.Effect<void> =>
     }),
   )
 
-/** The client's address: Cloudflare's header when tunneled, else the socket peer. */
-const clientIp = (request: Request, peer: string | undefined): string | undefined =>
-  request.headers.get("cf-connecting-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? peer
+/** The client's address: Cloudflare's header when relayed by a loopback proxy, else the socket peer. */
+const clientIp = (request: Request, peer: string | undefined): string | undefined => clientAddress(request, peer).ip
 
 /** The _tag and message of an error body, scrubbed and bounded. */
 const errorDetail = async (response: Response): Promise<Fields> => {
@@ -59,7 +59,7 @@ const errorDetail = async (response: Response): Promise<Fields> => {
   }
 }
 
-export type FetchHandler = (request: Request) => Promise<Response>
+export type FetchHandler = (request: Request, peer?: string) => Promise<Response>
 
 /**
  * Wrap a fetch handler with request ids and one structured log line per
@@ -89,7 +89,7 @@ export const traced =
     })
     let response: Response
     try {
-      response = await handler(request)
+      response = await handler(request, peer)
     } catch (error) {
       logger.error("http.request", {
         ...base,

@@ -90,3 +90,6 @@ journalctl --user -u codeloops-server --since -10min | grep cli-3f9a1c2b7e
 You see `/health`, then `/v1/login` or `/v1/signup` (`op=auth.*`, `via=open|invite`),
 `/v1/keys` (the agent's key), and `/v1/me`, each with its status and timing.
 Requests through the Cloudflare tunnel log the caller's IP from `cf-connecting-ip`.
+That header is trusted only from loopback peers, so a direct caller cannot fake it.
+A 429 line with `error=RateLimited` names the limit in `reason`; see the rate
+limits in [architecture](ARCHITECTURE.md#rate-limits).

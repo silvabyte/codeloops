@@ -18,6 +18,7 @@ The files live in [`deploy/`](../deploy).
 | --- | --- |
 | Data | `~/.local/share/codeloops` (mode 0700, append-only NDJSON) |
 | Signup | `open`: anyone can create a new tenant. Joining an existing tenant needs an invite. |
+| Rate limits | On. Per client IP from `cf-connecting-ip`, trusted because cloudflared connects over loopback. See [architecture](ARCHITECTURE.md#rate-limits). |
 | CORS | Off. The landing page never calls the API, and CLI or server-side agents do not need it. |
 | Health | `GET /health` returns `{"ok":true,"version":"...","signup":"open"}` |
 

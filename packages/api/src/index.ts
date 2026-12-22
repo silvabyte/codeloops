@@ -70,10 +70,10 @@ const AuthGroup = HttpApiGroup.make("auth").add(
   HttpApiEndpoint.post("signup", "/v1/signup", {
     payload: Signup,
     success: HttpApiSchema.status(201)(IssuedToken),
-    error: [Forbidden, Conflict],
+    error: [Forbidden, Conflict, RateLimited],
   }).annotate(
     OpenApi.Description,
-    "Create an account and get an API key. No auth. Without invite, creates a new tenant and makes you its admin (servers in open signup mode only). With an invite code, joins the tenant that issued it.",
+    "Create an account and get an API key. No auth. Without invite, creates a new tenant and makes you its admin (servers in open signup mode only). With an invite code, joins the tenant that issued it. Rate limited per client address; a 429 carries Retry-After.",
   ),
   HttpApiEndpoint.post("login", "/v1/login", {
     payload: Login,
@@ -220,7 +220,7 @@ export class CodeLoopsApi extends HttpApi.make("codeloops")
       title: "CodeLoops",
       version: VERSION,
       description:
-        "The session layer for AI agents. Sessions are append-only NDJSON logs scoped by tenant and user. Any agent can save, find, hand off, and pick up a session.",
+        "The session layer for AI agents. Sessions are append-only NDJSON logs scoped by tenant and user. Any agent can save, find, hand off, and pick up a session. Every endpoint is rate limited per client address and may answer 429 RateLimited with a Retry-After header.",
       license: { name: "MIT", url: "https://opensource.org/licenses/MIT" },
     }),
   ) {}
