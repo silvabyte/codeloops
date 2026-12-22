@@ -53,9 +53,11 @@ Sessions
 
 Server
   codeloops init [--tenant T] [--user U] [--url URL] [--data DIR]   create a tenant + admin locally and connect
-  codeloops serve [--host H] [--port P] [--data DIR] [--signup invite|open]
+  codeloops serve [--host H] [--port P] [--data DIR] [--signup invite|open] [--auth any|signed]
                     invite (default): private server, users join by invite code
                     open: anyone can sign up and create a new tenant
+                    --auth any (default): accept signed requests and bearer API keys
+                    --auth signed: accept only signed requests (CODELOOPS_AUTH)
   codeloops users list | users add USER [--admin] [--agent A]        (tenant admins, over REST)
   codeloops admin tenants | admin tenant add T | admin user add T U [--admin] [--agent A]
   codeloops admin invite T [--admin] [--for USER] | admin key issue T U [--agent A] | admin key revoke KEY_ID
@@ -373,12 +375,17 @@ const serveCommand = async ({ io, flags }: Context): Promise<void> => {
   if (signup !== "invite" && signup !== "open") {
     throw new UsageError("--signup must be invite or open")
   }
+  const auth = flags.auth ?? io.env.CODELOOPS_AUTH ?? "any"
+  if (auth !== "any" && auth !== "signed") {
+    throw new UsageError("--auth must be any or signed")
+  }
   const env = flags.debug ? { ...io.env, CODELOOPS_LOG_LEVEL: "debug" } : io.env
   await serve({
     dataDir: flags.data ?? defaultDataDir(io.env),
     hostname: flags.host ?? "127.0.0.1",
     port,
     signup,
+    auth,
     logger: loggerFromEnv(env),
   })
 }
@@ -410,7 +417,10 @@ const doctor = async (ctx: Context): Promise<void> => {
   const checks: Record<string, Check> = {}
   try {
     const health = await client.health()
-    checks.server = { ok: true, detail: `version ${health.version}, signup ${health.signup}` }
+    checks.server = {
+      ok: true,
+      detail: `version ${health.version}, signup ${health.signup}, auth ${health.auth ?? "bearer only"}`,
+    }
   } catch (error) {
     checks.server = { ok: false, detail: error instanceof Error ? error.message : String(error) }
   }

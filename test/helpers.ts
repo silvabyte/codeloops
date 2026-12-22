@@ -23,7 +23,7 @@ export interface TestServer {
 
 /** A real HTTP server on a random port with an isolated data directory. */
 export const startServer = async (
-  options: { readonly signup?: "open" | "invite"; readonly logger?: Logger } = {},
+  options: { readonly signup?: "open" | "invite"; readonly auth?: "any" | "signed"; readonly logger?: Logger } = {},
 ): Promise<TestServer> => {
   const dataDir = await tempDir()
   const services = makeServices(dataDir, options)

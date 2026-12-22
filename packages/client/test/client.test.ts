@@ -17,7 +17,7 @@ describe("generated client bindings against a live server", () => {
   test("covers every operation end to end", async () => {
     const api = createCodeLoopsClient({ baseUrl: server.url, token })
 
-    expect(await api.health()).toEqual({ ok: true, version: "0.2.0", signup: "invite" })
+    expect(await api.health()).toEqual({ ok: true, version: "0.2.0", signup: "invite", auth: "any" })
     expect(await api.me()).toMatchObject({ tenant: "acme", user: "mat", role: "admin" })
 
     const session = await api.create({

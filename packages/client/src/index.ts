@@ -6,6 +6,8 @@
  * friendlier facade: one configured client, methods that return data or
  * throw a {@link CodeLoopsError}.
  */
+import { type SigningKey, signingKey, signRequest } from "@codeloops/api/signing"
+
 import { createClient, createConfig } from "./generated/client/index.ts"
 import * as sdk from "./generated/sdk.gen.ts"
 import type {
@@ -44,8 +46,14 @@ export class CodeLoopsError extends Error {
 
 export interface ClientOptions {
   readonly baseUrl: string
-  /** API key, sent as a bearer token. signup and login work without one. */
+  /** API key. signup and login work without one. */
   readonly token?: string
+  /**
+   * How the API key authenticates requests. signed (default): each request is
+   * signed with a fresh nonce and the key never goes on the wire. bearer: the
+   * key is sent as `Authorization: Bearer`, for servers older than 0.3.
+   */
+  readonly auth?: "signed" | "bearer"
   /** Swap the transport, for example to call an in-process handler in tests. */
   readonly fetch?: typeof fetch
 }
@@ -78,14 +86,34 @@ const numbers = <T extends Record<string, unknown>>(
       .map(([key, value]) => [key, typeof value === "number" ? String(value) : value]),
   ) as { [K in keyof T]: T[K] extends number | undefined ? string : T[K] }
 
+/** Sign every request that carries no Authorization header of its own. */
+const signer = (token: string) => {
+  let key: Promise<SigningKey> | undefined
+  return async (request: Request): Promise<Request> => {
+    if (request.headers.has("authorization")) {
+      return request
+    }
+    key ??= signingKey(token)
+    const body = new Uint8Array(await request.clone().arrayBuffer())
+    const authorization = await signRequest(await key, { method: request.method, url: request.url, body })
+    const signed = new Request(request)
+    signed.headers.set("authorization", authorization)
+    return signed
+  }
+}
+
 export const createCodeLoopsClient = (options: ClientOptions) => {
+  const bearer = options.token !== undefined && options.auth === "bearer"
   const client = createClient(
     createConfig({
       baseUrl: options.baseUrl.replace(/\/+$/, ""),
-      ...(options.token === undefined ? {} : { auth: options.token }),
+      ...(bearer ? { auth: options.token } : {}),
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     }),
   )
+  if (options.token !== undefined && !bearer) {
+    client.interceptors.request.use(signer(options.token))
+  }
   return {
     client,
     health: () => unwrap(sdk.systemHealth({ client })),

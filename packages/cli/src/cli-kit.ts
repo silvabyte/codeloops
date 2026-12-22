@@ -51,6 +51,7 @@ export const options = {
   for: { type: "string" },
   ttl: { type: "string" },
   signup: { type: "string" },
+  auth: { type: "string" },
   debug: { type: "boolean" },
   help: { type: "boolean", short: "h" },
 } as const
@@ -86,9 +87,18 @@ export interface Context {
   readonly trace: Tracer
 }
 
-/** A client whose HTTP calls are traced. */
-export const clientFor = (ctx: Pick<Context, "trace">, url: string, token?: string): CodeLoopsClient =>
-  createCodeLoopsClient({ baseUrl: url, fetch: ctx.trace.fetch, ...(token === undefined ? {} : { token }) })
+/**
+ * A client whose HTTP calls are traced. Requests are signed with the API key;
+ * CODELOOPS_CLIENT_AUTH=bearer sends it as a bearer token instead, for servers
+ * older than request signing.
+ */
+export const clientFor = (ctx: Pick<Context, "trace" | "io">, url: string, token?: string): CodeLoopsClient =>
+  createCodeLoopsClient({
+    baseUrl: url,
+    fetch: ctx.trace.fetch,
+    auth: ctx.io.env.CODELOOPS_CLIENT_AUTH === "bearer" ? "bearer" : "signed",
+    ...(token === undefined ? {} : { token }),
+  })
 
 /** Resolve the connection and record how it was resolved (never the key). */
 export const resolveTraced = async ({ io, flags, trace }: Context): Promise<ResolvedClient> => {

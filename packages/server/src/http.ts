@@ -1,26 +1,29 @@
 import {
   Authentication,
+  type AuthMode,
   CodeLoopsApi,
   Conflict,
   CurrentPrincipal,
   Forbidden,
   InvalidQuery,
   NotFound,
+  type Principal,
   RateLimited,
   type SignupMode,
   Unauthorized,
   VERSION,
 } from "@codeloops/api"
+import { isSignedAuthorization } from "@codeloops/api/signing"
 import * as Effect from "effect/Effect"
-import { HttpRouter, HttpServer } from "effect/http"
+import { HttpRouter, HttpServer, HttpServerRequest } from "effect/http"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
 import * as Layer from "effect/Layer"
-import * as Redacted from "effect/Redacted"
 
 import type { Directory } from "./directory.ts"
 import type { Jq } from "./jq.ts"
 import { type Fields, fingerprint, type Logger, scrub } from "./log.ts"
 import type { SessionStore } from "./sessions.ts"
+import { type NonceCache, verifySigned } from "./signing.ts"
 import { annotate } from "./trace.ts"
 
 export interface Services {
@@ -31,6 +34,10 @@ export interface Services {
   readonly signup: SignupMode
   /** Structured server logs. See log.ts. */
   readonly logger: Logger
+  /** Whether bearer tokens are still accepted. See AuthMode in packages/api. */
+  readonly auth: AuthMode
+  /** Nonces of signed requests in the signature window. */
+  readonly nonces: NonceCache
 }
 
 type DomainError = NotFound | Forbidden | Conflict | InvalidQuery | Unauthorized | RateLimited
@@ -108,34 +115,111 @@ const only =
 /** The authenticated caller. */
 const currentPrincipal = Effect.service(CurrentPrincipal)
 
-const authenticationLayer = ({ directory }: Services) =>
-  Layer.succeed(
+type AuthOutcome =
+  | { readonly ok: true; readonly principal: Principal }
+  | { readonly ok: false; readonly message: string }
+
+/**
+ * Resolve the caller once per request. The middleware runs one handler per
+ * security scheme (bearer, then signed) until one succeeds; both share this
+ * outcome so a signed request is verified, and its nonce spent, only once.
+ */
+const authenticator = ({ directory, auth, nonces }: Services) => {
+  const outcomes = new WeakMap<object, AuthOutcome>()
+
+  const signed = (request: HttpServerRequest.HttpServerRequest, authorization: string) =>
+    Effect.gen(function* () {
+      const source = request.source
+      const body = yield* Effect.result(request.arrayBuffer)
+      if (!(source instanceof Request) || body._tag === "Failure") {
+        yield* annotate({ auth: "rejected", via: "signed", reason: "unreadable request" })
+        return { ok: false, message: "could not read the signed request" } as const
+      }
+      const verified = yield* Effect.promise(() =>
+        verifySigned(directory, nonces, {
+          method: request.method,
+          url: source.url,
+          authorization,
+          body: new Uint8Array(body.success),
+        }),
+      )
+      if (!verified.ok) {
+        yield* annotate({ auth: "rejected", via: "signed", reason: verified.reason, keyId: verified.keyId })
+        return { ok: false, message: `invalid request signature: ${verified.reason}` } as const
+      }
+      return { ok: true, principal: verified.principal } as const
+    })
+
+  const bearer = (authorization: string) =>
+    Effect.gen(function* () {
+      const secret = /^bearer\s+/i.test(authorization) ? authorization.replace(/^bearer\s+/i, "").trim() : ""
+      const caller = yield* Effect.promise(() => directory.authenticate(secret))
+      if (caller === undefined) {
+        // The fingerprint matches `codeloops doctor` output; the key itself is never logged.
+        yield* annotate({ auth: "rejected", via: "bearer", keyfp: secret === "" ? "none" : fingerprint(secret) })
+        return { ok: false, message: "missing, unknown, or revoked API key" } as const
+      }
+      if (auth === "signed") {
+        yield* annotate({ auth: "rejected", via: "bearer", reason: "bearer disabled", keyId: caller.keyId })
+        return {
+          ok: false,
+          message: "this server only accepts signed requests; upgrade the codeloops CLI or client",
+        } as const
+      }
+      return { ok: true, principal: caller } as const
+    })
+
+  const resolve = Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest
+    const known = outcomes.get(request.source)
+    if (known !== undefined) {
+      return known
+    }
+    const authorization = request.headers.authorization ?? ""
+    const outcome: AuthOutcome = isSignedAuthorization(authorization)
+      ? yield* signed(request, authorization)
+      : yield* bearer(authorization)
+    outcomes.set(request.source, outcome)
+    if (outcome.ok) {
+      const caller = outcome.principal
+      yield* annotate({
+        tenant: caller.tenant,
+        user: caller.user,
+        role: caller.role,
+        agent: caller.agent,
+        keyId: caller.keyId,
+        via: isSignedAuthorization(authorization) ? "signed" : "bearer",
+      })
+    }
+    return outcome
+  })
+
+  return <A, E, R>(
+    httpEffect: Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, E | Unauthorized, Exclude<R, CurrentPrincipal> | HttpServerRequest.HttpServerRequest> =>
+    Effect.flatMap(
+      resolve,
+      (outcome): Effect.Effect<A, E | Unauthorized, Exclude<R, CurrentPrincipal>> =>
+        outcome.ok
+          ? Effect.provideService(httpEffect, CurrentPrincipal, outcome.principal)
+          : Effect.fail(new Unauthorized({ message: outcome.message })),
+    )
+}
+
+const authenticationLayer = (services: Services) => {
+  const authenticate = authenticator(services)
+  return Layer.succeed(
     Authentication,
     Authentication.of({
-      bearer: (httpEffect, { credential }) =>
-        Effect.gen(function* () {
-          const secret = Redacted.value(credential)
-          const caller = yield* Effect.promise(() => directory.authenticate(secret))
-          if (caller === undefined) {
-            // The fingerprint matches `codeloops doctor` output; the key itself is never logged.
-            yield* annotate({ auth: "rejected", keyfp: secret === "" ? "none" : fingerprint(secret) })
-            return yield* new Unauthorized({ message: "missing, unknown, or revoked API key" })
-          }
-          yield* annotate({
-            tenant: caller.tenant,
-            user: caller.user,
-            role: caller.role,
-            agent: caller.agent,
-            keyId: caller.keyId,
-          })
-          return yield* Effect.provideService(httpEffect, CurrentPrincipal, caller)
-        }),
+      bearer: (httpEffect) => authenticate(httpEffect),
+      signed: (httpEffect) => authenticate(httpEffect),
     }),
   )
+}
 
-const systemHandlers = ({ signup }: Services) =>
+const systemHandlers = ({ signup, auth }: Services) =>
   HttpApiBuilder.group(CodeLoopsApi, "system", (handlers) =>
-    handlers.handle("health", () => Effect.succeed({ ok: true, version: VERSION, signup })),
+    handlers.handle("health", () => Effect.succeed({ ok: true, version: VERSION, signup, auth })),
   )
 
 const authHandlers = ({ directory, signup }: Services) =>

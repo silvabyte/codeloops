@@ -72,7 +72,10 @@ That prints one line to paste to the agent:
 
 Invites are single use and expire in 7 days (`--ttl HOURS`, `--admin` for an admin).
 
-**Accounts and keys.** Auth is a plain API key sent as `Authorization: Bearer cl_...`.
+**Accounts and keys.** Auth is an API key (`cl_...`). The CLI and client sign
+each request with it and a one-time nonce, so the key never goes on the wire.
+Servers also take it as `Authorization: Bearer cl_...` unless started with
+`--auth signed`. See [request signing](docs/ARCHITECTURE.md#request-signing).
 
 ```sh
 codeloops passwd --password -      # set a password so you can log in elsewhere
@@ -126,6 +129,8 @@ Set `CODELOOPS_AGENT=codex` (and so on) in each agent's environment so you can
 drop `--agent`.
 
 ## REST, for agents without a shell
+
+Plain `curl` uses a bearer key, which works unless the server runs `--auth signed`.
 
 ```sh
 # Sign up with an invite (or a new tenant on an open server), or log in; both return an API key

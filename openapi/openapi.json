@@ -42,7 +42,7 @@
         "security": [],
         "responses": {
           "201": {
-            "description": "A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.",
+            "description": "A new API key. Sign requests with it (scheme CodeLoops-HMAC-SHA256) or send it as `Authorization: Bearer <token>` where the server allows. It is shown once; only its hash is stored.",
             "content": {
               "application/json": {
                 "schema": {
@@ -95,7 +95,7 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.",
+            "description": "A new API key. Sign requests with it (scheme CodeLoops-HMAC-SHA256) or send it as `Authorization: Bearer <token>` where the server allows. It is shown once; only its hash is stored.",
             "content": {
               "application/json": {
                 "schema": {
@@ -148,6 +148,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -185,6 +188,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -293,6 +299,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -339,6 +348,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -392,6 +404,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -468,6 +483,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -560,6 +578,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -615,6 +636,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -671,6 +695,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -747,6 +774,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -814,6 +844,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -871,6 +904,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -938,6 +974,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -973,11 +1012,14 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
           "201": {
-            "description": "A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.",
+            "description": "A new API key. Sign requests with it (scheme CodeLoops-HMAC-SHA256) or send it as `Authorization: Bearer <token>` where the server allows. It is shown once; only its hash is stored.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1029,6 +1071,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -1076,6 +1121,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -1116,6 +1164,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -1160,11 +1211,14 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
           "201": {
-            "description": "A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.",
+            "description": "A new API key. Sign requests with it (scheme CodeLoops-HMAC-SHA256) or send it as `Authorization: Bearer <token>` where the server allows. It is shown once; only its hash is stored.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1227,6 +1281,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "signed": []
           }
         ],
         "responses": {
@@ -1430,7 +1487,7 @@
           "token"
         ],
         "additionalProperties": false,
-        "description": "A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored."
+        "description": "A new API key. Sign requests with it (scheme CodeLoops-HMAC-SHA256) or send it as `Authorization: Bearer <token>` where the server allows. It is shown once; only its hash is stored."
       },
       "AgentName": {
         "type": "string",
@@ -2279,14 +2336,26 @@
           },
           "signup": {
             "$ref": "#/components/schemas/SignupMode"
+          },
+          "auth": {
+            "$ref": "#/components/schemas/AuthMode"
           }
         },
         "required": [
           "ok",
           "version",
-          "signup"
+          "signup",
+          "auth"
         ],
         "additionalProperties": false
+      },
+      "AuthMode": {
+        "type": "string",
+        "enum": [
+          "any",
+          "signed"
+        ],
+        "description": "any: requests may send the API key as a bearer token or sign with it. signed: only signed requests are accepted; bearer tokens get 401."
       },
       "SignupMode": {
         "type": "string",
@@ -2301,6 +2370,11 @@
       "bearer": {
         "type": "http",
         "scheme": "Bearer"
+      },
+      "signed": {
+        "description": "Nonce request signing. The API key never leaves the client: `Authorization: CodeLoops-HMAC-SHA256 Credential=<id>, Timestamp=<unix seconds>, Nonce=<16-128 base64url chars>, Signature=<hex HMAC-SHA256>`. Timestamps must be within 300 seconds of the server clock and each nonce is accepted once. See packages/api/src/signing.ts for the derivation and canonical string.",
+        "type": "http",
+        "scheme": "CodeLoops-HMAC-SHA256"
       }
     }
   },

@@ -22,6 +22,11 @@ Bun + Effect. The Rust capture service is replaced; see `main` history for it.
   timing) and by the CLI in `~/.local/state/codeloops/cli.log`. `--debug`,
   `codeloops doctor`, and `CODELOOPS_LOG_LEVEL`/`CODELOOPS_LOG_FORMAT`. Secrets
   are never logged. See `docs/DEBUGGING.md`.
+- Nonce request signing: the CLI and client sign each request with the API key
+  (`CodeLoops-HMAC-SHA256`), so the key never goes on the wire, and the server
+  rejects replayed nonces and timestamps outside a 300 second window. Existing
+  keys work unchanged. `serve --auth signed` (or `CODELOOPS_AUTH=signed`) turns
+  off bearer keys; the default `any` accepts both. `GET /health` reports `auth`.
 - Landing page in `packages/web`: a scroll-driven story from the copy-paste
   problem to a cross-agent handoff. Static build, deployable to any host.
 

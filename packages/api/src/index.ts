@@ -45,6 +45,8 @@ import {
   UserList,
 } from "./schema.ts"
 
+import { SIGNATURE_SCHEME } from "./signing.ts"
+
 export * from "./errors.ts"
 export * from "./schema.ts"
 
@@ -57,7 +59,15 @@ export class Authentication extends HttpApiMiddleware.Service<Authentication, { 
   "codeloops/Authentication",
   {
     requiredForClient: true,
-    security: { bearer: HttpApiSecurity.bearer },
+    security: {
+      bearer: HttpApiSecurity.bearer,
+      signed: HttpApiSecurity.http({ scheme: SIGNATURE_SCHEME }).pipe(
+        HttpApiSecurity.annotate(
+          OpenApi.Description,
+          "Nonce request signing. The API key never leaves the client: `Authorization: CodeLoops-HMAC-SHA256 Credential=<id>, Timestamp=<unix seconds>, Nonce=<16-128 base64url chars>, Signature=<hex HMAC-SHA256>`. Timestamps must be within 300 seconds of the server clock and each nonce is accepted once. See packages/api/src/signing.ts for the derivation and canonical string.",
+        ),
+      ),
+    },
     error: Unauthorized,
   },
 ) {}

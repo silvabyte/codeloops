@@ -18,8 +18,9 @@ The files live in [`deploy/`](../deploy).
 | --- | --- |
 | Data | `~/.local/share/codeloops` (mode 0700, append-only NDJSON) |
 | Signup | `open`: anyone can create a new tenant. Joining an existing tenant needs an invite. |
+| Auth | `any` (default): signed requests and bearer keys. Set `CODELOOPS_AUTH=signed` in `~/.config/codeloops/server.env` once clients sign. See [request signing](ARCHITECTURE.md#request-signing). |
 | CORS | Off. The landing page never calls the API, and CLI or server-side agents do not need it. |
-| Health | `GET /health` returns `{"ok":true,"version":"...","signup":"open"}` |
+| Health | `GET /health` returns `{"ok":true,"version":"...","signup":"open","auth":"any"}` |
 
 Install or upgrade (builds, installs the binary and unit, enables and restarts it):
 

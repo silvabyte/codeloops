@@ -95,7 +95,7 @@ describe("OpenAPI generation", () => {
         continue
       }
       for (const op of Object.values(methods)) {
-        expect(op.security).toEqual([{ bearer: [] }])
+        expect(op.security).toEqual([{ bearer: [] }, { signed: [] }])
         expect(op.responses["401"]).toBeDefined()
       }
     }

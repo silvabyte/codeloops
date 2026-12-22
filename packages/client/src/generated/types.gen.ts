@@ -55,7 +55,7 @@ export type ConflictEncoded = {
 };
 
 /**
- * A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.
+ * A new API key. Sign requests with it (scheme CodeLoops-HMAC-SHA256) or send it as `Authorization: Bearer <token>` where the server allows. It is shown once; only its hash is stored.
  */
 export type IssuedToken = {
     tenant: TenantId;
@@ -387,7 +387,13 @@ export type Health = {
     ok: boolean;
     version: string;
     signup: SignupMode;
+    auth: AuthMode;
 };
+
+/**
+ * any: requests may send the API key as a bearer token or sign with it. signed: only signed requests are accepted; bearer tokens get 401.
+ */
+export type AuthMode = 'any' | 'signed';
 
 /**
  * open: anyone can create a new tenant and becomes its admin. invite: signup needs an invite code. In both modes, joining an existing tenant needs an invite from one of its admins.
@@ -432,7 +438,7 @@ export type AuthSignupError = AuthSignupErrors[keyof AuthSignupErrors];
 
 export type AuthSignupResponses = {
     /**
-     * A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.
+     * A new API key. Sign requests with it (scheme CodeLoops-HMAC-SHA256) or send it as `Authorization: Bearer <token>` where the server allows. It is shown once; only its hash is stored.
      */
     201: IssuedToken;
 };
@@ -461,7 +467,7 @@ export type AuthLoginError = AuthLoginErrors[keyof AuthLoginErrors];
 
 export type AuthLoginResponses = {
     /**
-     * A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.
+     * A new API key. Sign requests with it (scheme CodeLoops-HMAC-SHA256) or send it as `Authorization: Bearer <token>` where the server allows. It is shown once; only its hash is stored.
      */
     200: IssuedToken;
 };
@@ -892,7 +898,7 @@ export type AccountCreateKeyError = AccountCreateKeyErrors[keyof AccountCreateKe
 
 export type AccountCreateKeyResponses = {
     /**
-     * A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.
+     * A new API key. Sign requests with it (scheme CodeLoops-HMAC-SHA256) or send it as `Authorization: Bearer <token>` where the server allows. It is shown once; only its hash is stored.
      */
     201: IssuedToken;
 };
@@ -1010,7 +1016,7 @@ export type UsersCreateError = UsersCreateErrors[keyof UsersCreateErrors];
 
 export type UsersCreateResponses = {
     /**
-     * A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.
+     * A new API key. Sign requests with it (scheme CodeLoops-HMAC-SHA256) or send it as `Authorization: Bearer <token>` where the server allows. It is shown once; only its hash is stored.
      */
     201: IssuedToken;
 };

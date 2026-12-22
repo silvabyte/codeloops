@@ -13,6 +13,8 @@ import {
   Unauthorized,
 } from "@codeloops/api"
 
+import { type SigningKey, signingKeyFromHash } from "@codeloops/api/signing"
+
 import { newInviteId, newInviteSecret, newTokenId, newTokenSecret, now } from "./ids.ts"
 import { checkSlug, type Layout } from "./layout.ts"
 import { Mutex } from "./mutex.ts"
@@ -132,6 +134,12 @@ const DEFAULT_INVITE_HOURS = 168
 const LOGIN_WINDOW_MS = 15 * 60 * 1000
 const LOGIN_MAX_FAILURES = 10
 
+/** A signing key resolved from a request's Credential field. */
+export interface SignedCaller {
+  readonly principal: Principal
+  readonly key: SigningKey
+}
+
 /** Verified against when the user has no password, so timing does not reveal which users exist. */
 let decoy: Promise<string> | undefined
 const decoyHash = () => {
@@ -147,6 +155,8 @@ const decoyHash = () => {
  */
 export class Directory {
   private state: State = emptyState()
+  /** Active keys by signing credential, rebuilt with state. */
+  private signing = new Map<string, { readonly hash: string; readonly key: SigningKey }>()
   private stamp = ""
   private readonly lock = new Mutex()
   private readonly failures = new Map<string, { count: number; since: number }>()
@@ -158,7 +168,9 @@ export class Directory {
     const info = await stat(path).catch(() => undefined)
     const stamp = info === undefined ? "missing" : `${info.size}:${info.mtimeMs}`
     if (stamp !== this.stamp) {
-      this.state = fold((await readLines(path)) as PrincipalEvent[])
+      const state = fold((await readLines(path)) as PrincipalEvent[])
+      this.signing = await signingIndex(state, this.signing)
+      this.state = state
       this.stamp = stamp
     }
     return this.state
@@ -170,22 +182,18 @@ export class Directory {
   }
 
   async authenticate(token: string): Promise<Principal | undefined> {
+    return principalFor(await this.refresh(), hashToken(token))
+  }
+
+  /** Resolve a signed request's Credential to its principal and signing key. */
+  async signingKey(credential: string): Promise<SignedCaller | undefined> {
     const state = await this.refresh()
-    const found = state.tokens.get(hashToken(token))
+    const found = this.signing.get(credential)
     if (found === undefined) {
       return undefined
     }
-    const user = state.users.get(userKey(found.tenant, found.user))
-    if (user === undefined) {
-      return undefined
-    }
-    return {
-      tenant: user.tenant,
-      user: user.user,
-      role: user.role,
-      ...(found.agent === undefined ? {} : { agent: found.agent }),
-      keyId: found.id,
-    }
+    const principal = principalFor(state, found.hash)
+    return principal === undefined ? undefined : { principal, key: found.key }
   }
 
   async hasTenant(tenant: string): Promise<boolean> {
@@ -414,6 +422,42 @@ export class Directory {
       return { tenant, code, role, ...(input.user === undefined ? {} : { user: input.user }), expiresAt }
     })
   }
+}
+
+const principalFor = (state: State, hash: string): Principal | undefined => {
+  const found = state.tokens.get(hash)
+  if (found === undefined) {
+    return undefined
+  }
+  const user = state.users.get(userKey(found.tenant, found.user))
+  if (user === undefined) {
+    return undefined
+  }
+  return {
+    tenant: user.tenant,
+    user: user.user,
+    role: user.role,
+    ...(found.agent === undefined ? {} : { agent: found.agent }),
+    keyId: found.id,
+  }
+}
+
+/** Signing keys for active tokens, reusing derivations from the previous index. */
+const signingIndex = async (
+  state: State,
+  previous: ReadonlyMap<string, { readonly hash: string; readonly key: SigningKey }>,
+): Promise<Map<string, { readonly hash: string; readonly key: SigningKey }>> => {
+  const known = new Map<string, SigningKey>()
+  for (const { hash, key } of previous.values()) {
+    known.set(hash, key)
+  }
+  const entries = await Promise.all(
+    [...state.tokens.keys()].map(async (hash) => {
+      const key = known.get(hash) ?? (await signingKeyFromHash(hash))
+      return [key.credential, { hash, key }] as const
+    }),
+  )
+  return new Map(entries)
 }
 
 const manages = (caller: Principal, key: ApiKey): boolean =>

@@ -1,4 +1,4 @@
-import { type SignupMode, VERSION } from "@codeloops/api"
+import { type AuthMode, type SignupMode, VERSION } from "@codeloops/api"
 import { HttpRouter } from "effect/http"
 
 import { Directory } from "./directory.ts"
@@ -7,12 +7,16 @@ import { Jq } from "./jq.ts"
 import { Layout } from "./layout.ts"
 import { type Logger, silentLogger } from "./log.ts"
 import { SessionStore } from "./sessions.ts"
+import { NonceCache } from "./signing.ts"
 import { traced } from "./trace.ts"
 
-/** signup defaults to invite: a private server where only invited users join. */
+/**
+ * signup defaults to invite: a private server where only invited users join.
+ * auth defaults to any: bearer tokens and signed requests are both accepted.
+ */
 export const makeServices = (
   dataDir: string,
-  options: { readonly signup?: SignupMode; readonly logger?: Logger } = {},
+  options: { readonly signup?: SignupMode; readonly auth?: AuthMode; readonly logger?: Logger } = {},
 ): Services => {
   const layout = new Layout(dataDir)
   return {
@@ -21,6 +25,8 @@ export const makeServices = (
     jq: new Jq(),
     signup: options.signup ?? "invite",
     logger: options.logger ?? silentLogger,
+    auth: options.auth ?? "any",
+    nonces: new NonceCache(),
   }
 }
 
@@ -29,6 +35,7 @@ export interface ServeOptions {
   readonly hostname: string
   readonly port: number
   readonly signup?: SignupMode
+  readonly auth?: AuthMode
   /** Defaults to silent. The CLI passes loggerFromEnv(process.env). */
   readonly logger?: Logger
 }
@@ -48,6 +55,7 @@ export const serve = async (options: ServeOptions): Promise<void> => {
   const logger = options.logger ?? silentLogger
   const services = makeServices(options.dataDir, {
     ...(options.signup === undefined ? {} : { signup: options.signup }),
+    ...(options.auth === undefined ? {} : { auth: options.auth }),
     logger,
   })
   const { handler, dispose } = fetchHandler(services)
@@ -61,6 +69,7 @@ export const serve = async (options: ServeOptions): Promise<void> => {
     version: VERSION,
     data: options.dataDir,
     signup: services.signup,
+    auth: services.auth,
     logLevel: logger.level,
     docs: "/docs",
   })

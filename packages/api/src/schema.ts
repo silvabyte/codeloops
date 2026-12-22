@@ -236,7 +236,7 @@ export const IssuedToken = Schema.Struct({
 }).annotate({
   identifier: "IssuedToken",
   description:
-    "A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.",
+    "A new API key. Sign requests with it (scheme CodeLoops-HMAC-SHA256) or send it as `Authorization: Bearer <token>` where the server allows. It is shown once; only its hash is stored.",
 })
 
 export const SignupMode = Schema.Literals(["open", "invite"]).annotate({
@@ -312,7 +312,18 @@ export const UserRecord = Schema.Struct({
 
 export const UserList = Schema.Struct({ users: Schema.Array(UserRecord) }).annotate({ identifier: "UserList" })
 
-export const Health = Schema.Struct({ ok: Schema.Boolean, version: Schema.String, signup: SignupMode }).annotate({
+export const AuthMode = Schema.Literals(["any", "signed"]).annotate({
+  identifier: "AuthMode",
+  description:
+    "any: requests may send the API key as a bearer token or sign with it. signed: only signed requests are accepted; bearer tokens get 401.",
+})
+
+export const Health = Schema.Struct({
+  ok: Schema.Boolean,
+  version: Schema.String,
+  signup: SignupMode,
+  auth: AuthMode,
+}).annotate({
   identifier: "Health",
 })
 
@@ -327,5 +338,6 @@ export type Pickup = typeof Pickup.Type
 export type QueryScope = typeof QueryScope.Type
 export type Role = typeof Role.Type
 export type SignupMode = typeof SignupMode.Type
+export type AuthMode = typeof AuthMode.Type
 export type ApiKey = typeof ApiKey.Type
 export type Invite = typeof Invite.Type

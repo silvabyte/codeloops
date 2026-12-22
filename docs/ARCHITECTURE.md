@@ -55,9 +55,11 @@ Archive with `PATCH {status: "archived"}`.
 - A **tenant** is a session network: personal side projects in one
   (`silvabyte`), company work in another (`dovenmuehle`). A **user** is unique
   within a tenant, so `mat` in two tenants is two separate principals.
-- Auth is one thing: an **API key** (`cl_...`) sent as `Authorization: Bearer`.
-  A key belongs to one user in one tenant and may carry an agent label. Issue
-  one key per agent so each can be revoked alone. Keys never expire; revoke them.
+- Auth is one thing: an **API key** (`cl_...`). Clients sign each request with
+  it (see [request signing](#request-signing)); servers in `any` mode also take
+  it as `Authorization: Bearer`. A key belongs to one user in one tenant and may
+  carry an agent label. Issue one key per agent so each can be revoked alone.
+  Keys never expire; revoke them.
 - Getting a key: `POST /v1/signup`, `POST /v1/login` (password), `POST /v1/keys`
   (with a key you already have), or `codeloops admin key issue` (operator).
 - Signup modes, set with `serve --signup` or `CODELOOPS_SIGNUP`:
@@ -73,6 +75,54 @@ Archive with `PATCH {status: "archived"}`.
   failures for one user in 15 minutes.
 - Members list and revoke their own keys; tenant admins list and revoke every
   key in their tenant and create invites.
+
+### Request signing
+
+The API key is a shared secret between client and server. Signed requests never
+send it, and each signature is good for one request.
+
+```text
+Authorization: CodeLoops-HMAC-SHA256 Credential=<id>, Timestamp=<unix s>, Nonce=<nonce>, Signature=<hex>
+
+keyHash    = hex(SHA-256(apiKey))                                  the hash the server already stores
+credential = hex(HMAC-SHA256(keyHash, "codeloops/v1/credential"))[0:32]
+signingKey = HMAC-SHA256(keyHash, "codeloops/v1/signing")
+Signature  = hex(HMAC-SHA256(signingKey, canonical))
+canonical  = "CODELOOPS-HMAC-SHA256\n<ts>\n<nonce>\n<METHOD>\n<path>\n<query>\n<hex SHA-256(body)>"
+```
+
+`packages/api/src/signing.ts` implements it for the client and server;
+`packages/server/test/signing.test.ts` pins a test vector.
+
+The server rejects a signed request with 401 when:
+
+- the header is malformed, or the nonce is not 16 to 128 base64url characters;
+- the timestamp is more than 300 seconds from the server clock;
+- the timestamp predates the server start (the nonce cache is in memory, so a
+  restart cannot reopen the window for a captured request);
+- the credential is unknown or revoked, or the signature does not match;
+- the nonce was already used with that key in the window.
+
+Nonces are recorded only after the signature checks out, so callers without
+the key cannot fill the cache. The cache holds at most 100,000 nonces and drops
+them once their timestamp leaves the window.
+
+Auth modes, set with `serve --auth` or `CODELOOPS_AUTH`:
+
+- `any` (default): signed requests and bearer keys both work. Existing keys and
+  older clients keep working; signed requests are fully verified.
+- `signed`: bearer keys get 401 with an upgrade hint. `GET /health` reports
+  the mode.
+
+Rollout: deploy the server first (it accepts both), then upgrade clients (the
+CLI and `@codeloops/client` sign by default), then switch the server to
+`signed`. `CODELOOPS_CLIENT_AUTH=bearer` (or `auth: "bearer"` in the client)
+talks to servers that predate signing. No key needs reissuing.
+
+Tradeoff: the signing key derives from the stored hash, so a copy of
+`principals.ndjson` can sign requests in `signed` mode, as a copy of the API key
+could. Bearer-only auth did not have that property. Keep the data directory
+private (the deploy unit uses mode 0700 and `UMask=0077`).
 
 ### CLI connections
 

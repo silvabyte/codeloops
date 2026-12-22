@@ -23,7 +23,7 @@ describe("REST API", () => {
   test("health is public and reports the version", async () => {
     const response = await server.call("GET", "/health")
     expect(response.status).toBe(200)
-    expect(response.body).toEqual({ ok: true, version: "0.2.0", signup: "invite" })
+    expect(response.body).toEqual({ ok: true, version: "0.2.0", signup: "invite", auth: "any" })
   })
 
   test("every /v1 route except signup and login requires a valid API key", async () => {
