@@ -19,9 +19,6 @@ export const newEntryId = (): string => sortable("ent")
 export const newTokenId = (): string => sortable("tok")
 export const newInviteId = (): string => sortable("inv")
 
-/** Bearer token secret. Only its SHA-256 hash is persisted. */
-export const newTokenSecret = (): string => `cl_${randomBytes(24).toString("base64url")}`
-
 /** Single-use invite code. Only its SHA-256 hash is persisted. */
 export const newInviteSecret = (): string => `clinv_${randomBytes(18).toString("base64url")}`
 

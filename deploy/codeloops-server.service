@@ -11,6 +11,8 @@ Type=exec
 Environment=CODELOOPS_DATA=%h/.local/share/codeloops
 # Public host: anyone may create a new tenant. Joining an existing tenant still needs an invite.
 Environment=CODELOOPS_SIGNUP=open
+# Seals API key secrets. install-server.sh creates it; the unit only reads it.
+Environment=CODELOOPS_SERVER_KEY_FILE=%h/.config/codeloops/server.key
 # Logs: one line per request on stderr, read with journalctl --user -u codeloops-server.
 # Override without editing this unit: put CODELOOPS_LOG_LEVEL=debug (or
 # CODELOOPS_LOG_FORMAT=json) in ~/.config/codeloops/server.env and restart.

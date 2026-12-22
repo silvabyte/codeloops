@@ -11,17 +11,18 @@ import {
   Unauthorized,
   VERSION,
 } from "@codeloops/api"
+import { SIGNATURE_SCHEME } from "@codeloops/api/signing"
 import * as Effect from "effect/Effect"
-import { HttpServer } from "effect/http"
+import { HttpServer, HttpServerRequest } from "effect/http"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
 import * as Layer from "effect/Layer"
-import * as Redacted from "effect/Redacted"
 
 import type { Directory } from "./directory.ts"
 import type { Jq } from "./jq.ts"
-import { type Fields, fingerprint, type Logger, scrub } from "./log.ts"
+import { type Fields, type Logger, scrub } from "./log.ts"
 import type { RateLimiter } from "./ratelimit.ts"
 import type { SessionStore } from "./sessions.ts"
+import { type NonceCache, verifySigned } from "./signing.ts"
 import { annotate } from "./trace.ts"
 
 export interface Services {
@@ -32,6 +33,8 @@ export interface Services {
   readonly signup: SignupMode
   /** Structured server logs. See log.ts. */
   readonly logger: Logger
+  /** Nonces of signed requests in the signature window. */
+  readonly nonces: NonceCache
   /** Per-client rate limits applied before routing, or undefined when off. See ratelimit.ts. */
   readonly limiter: RateLimiter | undefined
 }
@@ -111,19 +114,40 @@ const only =
 /** The authenticated caller. */
 const currentPrincipal = Effect.service(CurrentPrincipal)
 
-const authenticationLayer = ({ directory }: Services) =>
+/**
+ * Every authenticated request must be signed (see packages/api/src/signing.ts).
+ * There is no other way in: a missing, bearer, or malformed Authorization
+ * header is 401, and so is a stale, replayed, or tampered signature.
+ */
+const authenticationLayer = ({ directory, nonces }: Services) =>
   Layer.succeed(
     Authentication,
     Authentication.of({
-      bearer: (httpEffect, { credential }) =>
+      signed: (httpEffect) =>
         Effect.gen(function* () {
-          const secret = Redacted.value(credential)
-          const caller = yield* Effect.promise(() => directory.authenticate(secret))
-          if (caller === undefined) {
-            // The fingerprint matches `codeloops doctor` output; the key itself is never logged.
-            yield* annotate({ auth: "rejected", keyfp: secret === "" ? "none" : fingerprint(secret) })
-            return yield* new Unauthorized({ message: "missing, unknown, or revoked API key" })
+          const request = yield* HttpServerRequest.HttpServerRequest
+          const source = request.source
+          const body = yield* Effect.result(request.arrayBuffer)
+          if (!(source instanceof Request) || body._tag === "Failure") {
+            yield* annotate({ auth: "rejected" })
+            return yield* new Unauthorized({ message: "could not read the request" })
           }
+          const verified = yield* Effect.promise(() =>
+            verifySigned(directory, nonces, {
+              method: request.method,
+              url: source.url,
+              authorization: request.headers.authorization ?? "",
+              body: new Uint8Array(body.success),
+            }),
+          )
+          if (!verified.ok) {
+            // The request log records the message as reason. Only the public key id is logged.
+            yield* annotate({ auth: "rejected", keyId: verified.keyId })
+            return yield* new Unauthorized({
+              message: `${verified.reason}. Requests must be signed with an API key (${SIGNATURE_SCHEME}).`,
+            })
+          }
+          const caller = verified.principal
           yield* annotate({
             tenant: caller.tenant,
             user: caller.user,

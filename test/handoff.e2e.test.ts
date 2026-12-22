@@ -17,7 +17,7 @@ import { readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { createCodeLoopsClient, type Pickup, type Session } from "@codeloops/client"
 
-import { CLI, runCli, tempDir } from "./helpers.ts"
+import { CLI, runCli, signed, tempDir } from "./helpers.ts"
 
 let home: string
 let url: string
@@ -73,11 +73,12 @@ afterAll(async () => {
   await rm(home, { recursive: true, force: true })
 })
 
-const rest = async (method: string, path: string, body?: unknown, bearer = token) => {
+const rest = async (method: string, path: string, body?: unknown, apiKey = token) => {
+  const text = body === undefined ? undefined : JSON.stringify(body)
   const response = await fetch(`${url}${path}`, {
     method,
-    headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    headers: { authorization: await signed(apiKey, method, `${url}${path}`, text), "content-type": "application/json" },
+    ...(text === undefined ? {} : { body: text }),
   })
   return { status: response.status, body: (await response.json()) as unknown }
 }
@@ -261,12 +262,12 @@ describe("cross-agent handoff", () => {
     const outsider = JSON.parse(
       (await runCli(["admin", "user", "add", "other", "mat", "--admin", ...data], env)).stdout,
     )
-    for (const bearer of [teammate.token as string, outsider.token as string]) {
+    for (const apiKey of [teammate.token as string, outsider.token as string]) {
       expect(
-        ((await rest("GET", "/v1/sessions?q=xyz", undefined, bearer)).body as { sessions: Session[] }).sessions,
+        ((await rest("GET", "/v1/sessions?q=xyz", undefined, apiKey)).body as { sessions: Session[] }).sessions,
       ).toEqual([])
-      expect((await rest("POST", "/v1/pickup", { agent: "codex", query: "xyz" }, bearer)).status).toBe(404)
-      expect((await rest("GET", `/v1/sessions/${sessionId}`, undefined, bearer)).status).toBe(404)
+      expect((await rest("POST", "/v1/pickup", { agent: "codex", query: "xyz" }, apiKey)).status).toBe(404)
+      expect((await rest("GET", `/v1/sessions/${sessionId}`, undefined, apiKey)).status).toBe(404)
     }
   })
 

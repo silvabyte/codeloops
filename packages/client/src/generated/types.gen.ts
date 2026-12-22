@@ -55,7 +55,7 @@ export type ConflictEncoded = {
 };
 
 /**
- * A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.
+ * A new API key (`cl_...`). Sign every request with it (scheme CodeLoops-HMAC-SHA256); it is never sent. It is shown once; the server keeps only its secret, sealed.
  */
 export type IssuedToken = {
     tenant: TenantId;
@@ -436,7 +436,7 @@ export type AuthSignupError = AuthSignupErrors[keyof AuthSignupErrors];
 
 export type AuthSignupResponses = {
     /**
-     * A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.
+     * A new API key (`cl_...`). Sign every request with it (scheme CodeLoops-HMAC-SHA256); it is never sent. It is shown once; the server keeps only its secret, sealed.
      */
     201: IssuedToken;
 };
@@ -465,7 +465,7 @@ export type AuthLoginError = AuthLoginErrors[keyof AuthLoginErrors];
 
 export type AuthLoginResponses = {
     /**
-     * A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.
+     * A new API key (`cl_...`). Sign every request with it (scheme CodeLoops-HMAC-SHA256); it is never sent. It is shown once; the server keeps only its secret, sealed.
      */
     200: IssuedToken;
 };
@@ -896,7 +896,7 @@ export type AccountCreateKeyError = AccountCreateKeyErrors[keyof AccountCreateKe
 
 export type AccountCreateKeyResponses = {
     /**
-     * A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.
+     * A new API key (`cl_...`). Sign every request with it (scheme CodeLoops-HMAC-SHA256); it is never sent. It is shown once; the server keeps only its secret, sealed.
      */
     201: IssuedToken;
 };
@@ -1014,7 +1014,7 @@ export type UsersCreateError = UsersCreateErrors[keyof UsersCreateErrors];
 
 export type UsersCreateResponses = {
     /**
-     * A new API key. Send token as `Authorization: Bearer <token>`. It is shown once; only its hash is stored.
+     * A new API key (`cl_...`). Sign every request with it (scheme CodeLoops-HMAC-SHA256); it is never sent. It is shown once; the server keeps only its secret, sealed.
      */
     201: IssuedToken;
 };

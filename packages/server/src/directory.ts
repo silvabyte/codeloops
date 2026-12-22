@@ -13,14 +13,18 @@ import {
   Unauthorized,
 } from "@codeloops/api"
 
-import { newInviteId, newInviteSecret, newTokenId, newTokenSecret, now } from "./ids.ts"
+import { formatApiKey, newSecret, type SigningKey } from "@codeloops/api/signing"
+
+import { newInviteId, newInviteSecret, newTokenId, now } from "./ids.ts"
 import { checkSlug, type Layout } from "./layout.ts"
 import { Mutex } from "./mutex.ts"
 import { appendLines, readLines } from "./ndjson.ts"
+import type { Vault } from "./vault.ts"
 
 /**
- * Lines of principals.ndjson. API keys and invite codes are stored as SHA-256
- * hashes, passwords as argon2id hashes. Secrets never touch disk.
+ * Lines of principals.ndjson. API key secrets are sealed with the server key
+ * (see vault.ts) because request signing needs them; invite codes are stored
+ * as SHA-256 hashes and passwords as argon2id hashes.
  */
 type PrincipalEvent =
   | { readonly op: "tenant.created"; readonly at: string; readonly tenant: string }
@@ -44,7 +48,8 @@ type PrincipalEvent =
       readonly tenant: string
       readonly user: string
       readonly tokenId: string
-      readonly hash: string
+      /** The key's signing secret, sealed with the server key for this tokenId. */
+      readonly sealed: string
       readonly agent?: string
     }
   | { readonly op: "token.revoked"; readonly at: string; readonly tokenId: string }
@@ -74,7 +79,7 @@ export interface UserInfo {
   readonly createdAt: string
 }
 
-/** A newly issued API key. token is the secret and is never stored. */
+/** A newly issued API key. token is the full key (`cl_...`); only its sealed secret is stored. */
 export interface IssuedToken {
   readonly tenant: string
   readonly user: string
@@ -111,8 +116,8 @@ interface State {
   readonly tenants: Set<string>
   readonly users: Map<string, UserInfo>
   readonly passwords: Map<string, string>
-  /** Active keys by secret hash. */
-  readonly tokens: Map<string, ApiKey>
+  /** Active keys by key id. */
+  readonly tokens: Map<string, ActiveKey>
   readonly invites: Map<string, InviteInfo>
 }
 
@@ -124,13 +129,25 @@ const emptyState = (): State => ({
   invites: new Map(),
 })
 
+interface ActiveKey {
+  readonly key: ApiKey
+  readonly sealed: string
+}
+
 const userKey = (tenant: string, user: string) => `${tenant}/${user}`
 
-export const hashToken = (token: string): string => createHash("sha256").update(token).digest("hex")
+/** SHA-256 of an invite code, the form invites are stored and looked up in. */
+export const hashSecret = (secret: string): string => createHash("sha256").update(secret).digest("hex")
 
 const DEFAULT_INVITE_HOURS = 168
 const LOGIN_WINDOW_MS = 15 * 60 * 1000
 const LOGIN_MAX_FAILURES = 10
+
+/** A key resolved from a signed request's Credential field. */
+export interface SignedCaller {
+  readonly principal: Principal
+  readonly key: SigningKey
+}
 
 /** Verified against when the user has no password, so timing does not reveal which users exist. */
 let decoy: Promise<string> | undefined
@@ -147,11 +164,16 @@ const decoyHash = () => {
  */
 export class Directory {
   private state: State = emptyState()
+  /** Opened secrets by key id. Sealed values never change, so entries stay valid. */
+  private readonly secrets = new Map<string, SigningKey>()
   private stamp = ""
   private readonly lock = new Mutex()
   private readonly failures = new Map<string, { count: number; since: number }>()
 
-  constructor(private readonly layout: Layout) {}
+  constructor(
+    private readonly layout: Layout,
+    private readonly vault: Vault,
+  ) {}
 
   private async refresh(): Promise<State> {
     const path = this.layout.principals()
@@ -169,23 +191,35 @@ export class Directory {
     this.stamp = ""
   }
 
-  async authenticate(token: string): Promise<Principal | undefined> {
+  /**
+   * Resolve a signed request's Credential (a key id) to its principal and
+   * signing secret. Undefined for unknown or revoked keys, and for keys sealed
+   * with a different server key.
+   */
+  async signingKey(keyId: string): Promise<SignedCaller | undefined> {
     const state = await this.refresh()
-    const found = state.tokens.get(hashToken(token))
-    if (found === undefined) {
+    const found = state.tokens.get(keyId)
+    const user = found === undefined ? undefined : state.users.get(userKey(found.key.tenant, found.key.user))
+    if (found === undefined || user === undefined) {
       return undefined
     }
-    const user = state.users.get(userKey(found.tenant, found.user))
-    if (user === undefined) {
-      return undefined
+    let key = this.secrets.get(keyId)
+    if (key === undefined) {
+      const secret = this.vault.open(keyId, found.sealed)
+      if (secret === undefined) {
+        return undefined
+      }
+      key = { keyId, secret }
+      this.secrets.set(keyId, key)
     }
-    return {
+    const principal: Principal = {
       tenant: user.tenant,
       user: user.user,
       role: user.role,
-      ...(found.agent === undefined ? {} : { agent: found.agent }),
-      keyId: found.id,
+      ...(found.key.agent === undefined ? {} : { agent: found.key.agent }),
+      keyId,
     }
+    return { principal, key }
   }
 
   async hasTenant(tenant: string): Promise<boolean> {
@@ -228,7 +262,7 @@ export class Directory {
         throw new Conflict({ message: `user ${user} already exists in tenant ${tenant}` })
       }
       const at = now()
-      const issued = tokenEvent(tenant, user, agent, at)
+      const issued = tokenEvent(this.vault, tenant, user, agent, at)
       await this.write([{ op: "user.created", at, tenant, user, role }, issued.event])
       return issuedToken(issued, role)
     })
@@ -254,7 +288,7 @@ export class Directory {
       const events: PrincipalEvent[] = []
       let role: Role = "admin"
       if (input.invite !== undefined) {
-        const invite = state.invites.get(hashToken(input.invite))
+        const invite = state.invites.get(hashSecret(input.invite))
         if (
           invite === undefined ||
           invite.used ||
@@ -282,7 +316,7 @@ export class Directory {
       if (passwordHash !== undefined) {
         events.push({ op: "user.password", at, tenant, user, hash: passwordHash })
       }
-      const issued = tokenEvent(tenant, user, agent, at)
+      const issued = tokenEvent(this.vault, tenant, user, agent, at)
       events.push(issued.event)
       await this.write(events)
       return issuedToken(issued, role)
@@ -346,7 +380,7 @@ export class Directory {
       if (found === undefined) {
         throw new NotFound({ message: `user ${user} does not exist in tenant ${tenant}` })
       }
-      const issued = tokenEvent(tenant, user, agent, now())
+      const issued = tokenEvent(this.vault, tenant, user, agent, now())
       await this.write([issued.event])
       return issuedToken(issued, found.role)
     })
@@ -356,6 +390,7 @@ export class Directory {
   async listKeys(caller: Principal): Promise<ApiKey[]> {
     const state = await this.refresh()
     return [...state.tokens.values()]
+      .map(({ key }) => key)
       .filter((key) => manages(caller, key))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   }
@@ -363,8 +398,8 @@ export class Directory {
   /** Revoke a key the caller manages. Anything else is NotFound. */
   revokeKey(caller: Principal, keyId: string): Promise<ApiKey> {
     return this.lock.run(async () => {
-      const key = [...(await this.refresh()).tokens.values()].find((k) => k.id === keyId && manages(caller, k))
-      if (key === undefined) {
+      const key = (await this.refresh()).tokens.get(keyId)?.key
+      if (key === undefined || !manages(caller, key)) {
         throw new NotFound({ message: `key ${keyId} not found` })
       }
       const at = now()
@@ -376,9 +411,7 @@ export class Directory {
   /** Operator revoke from the local data directory, any tenant. */
   revokeToken(tokenId: string): Promise<void> {
     return this.lock.run(async () => {
-      const state = await this.refresh()
-      const known = [...state.tokens.values()].some((token) => token.id === tokenId)
-      if (!known) {
+      if (!(await this.refresh()).tokens.has(tokenId)) {
         throw new NotFound({ message: `token ${tokenId} is not active` })
       }
       await this.write([{ op: "token.revoked", at: now(), tokenId }])
@@ -404,7 +437,7 @@ export class Directory {
           at,
           tenant,
           inviteId: newInviteId(),
-          hash: hashToken(code),
+          hash: hashSecret(code),
           role,
           ...(input.user === undefined ? {} : { user: input.user }),
           expiresAt,
@@ -419,18 +452,19 @@ export class Directory {
 const manages = (caller: Principal, key: ApiKey): boolean =>
   key.tenant === caller.tenant && (caller.role === "admin" || key.user === caller.user)
 
-const tokenEvent = (tenant: string, user: string, agent: string | undefined, at: string) => {
-  const token = newTokenSecret()
+const tokenEvent = (vault: Vault, tenant: string, user: string, agent: string | undefined, at: string) => {
+  const keyId = newTokenId()
+  const secret = newSecret()
   const event = {
     op: "token.issued" as const,
     at,
     tenant,
     user,
-    tokenId: newTokenId(),
-    hash: hashToken(token),
+    tokenId: keyId,
+    sealed: vault.seal(keyId, secret),
     ...(agent === undefined ? {} : { agent }),
   }
-  return { token, event }
+  return { token: formatApiKey({ keyId, secret }), event }
 }
 
 const issuedToken = ({ token, event }: ReturnType<typeof tokenEvent>, role: Role): IssuedToken => ({
@@ -463,12 +497,19 @@ const fold = (events: ReadonlyArray<PrincipalEvent>): State => {
         state.passwords.set(userKey(event.tenant, event.user), event.hash)
         break
       case "token.issued":
-        state.tokens.set(event.hash, {
-          id: event.tokenId,
-          tenant: event.tenant,
-          user: event.user,
-          ...(event.agent === undefined ? {} : { agent: event.agent }),
-          createdAt: event.at,
+        // Keys from before request signing stored only a hash and cannot sign; they are not keys anymore.
+        if (typeof event.sealed !== "string") {
+          break
+        }
+        state.tokens.set(event.tokenId, {
+          key: {
+            id: event.tokenId,
+            tenant: event.tenant,
+            user: event.user,
+            ...(event.agent === undefined ? {} : { agent: event.agent }),
+            createdAt: event.at,
+          },
+          sealed: event.sealed,
         })
         break
       case "token.revoked":
@@ -498,10 +539,8 @@ const fold = (events: ReadonlyArray<PrincipalEvent>): State => {
         break
     }
   }
-  for (const [hash, token] of state.tokens) {
-    if (revoked.has(token.id)) {
-      state.tokens.delete(hash)
-    }
+  for (const id of revoked) {
+    state.tokens.delete(id)
   }
   return state
 }

@@ -33,9 +33,10 @@ committed spec or client drifts from the contract.
 - Writes to one file are serialized in process; each append is fsynced. If a crash
   tears the last line, the next append starts on a fresh line and readers skip the
   torn fragment.
-- API keys and invite codes are stored as SHA-256 hashes, passwords as argon2id
-  hashes. `codeloops admin` changes are picked up by a running server without a
-  restart.
+- API key secrets are stored sealed with the server key (see
+  [request signing](#request-signing)), invite codes as SHA-256 hashes, and
+  passwords as argon2id hashes. `codeloops admin` changes are picked up by a
+  running server without a restart.
 
 ## Data model
 
@@ -55,9 +56,10 @@ Archive with `PATCH {status: "archived"}`.
 - A **tenant** is a session network: personal side projects in one
   (`silvabyte`), company work in another (`dovenmuehle`). A **user** is unique
   within a tenant, so `mat` in two tenants is two separate principals.
-- Auth is one thing: an **API key** (`cl_...`) sent as `Authorization: Bearer`.
-  A key belongs to one user in one tenant and may carry an agent label. Issue
-  one key per agent so each can be revoked alone. Keys never expire; revoke them.
+- Auth is one thing: an **API key** (`cl_...`) that signs every request (see
+  [request signing](#request-signing)). The key is never sent after it is
+  issued. A key belongs to one user in one tenant and may carry an agent label. Issue one key per agent so each can be revoked alone.
+  Keys never expire; revoke them.
 - Getting a key: `POST /v1/signup`, `POST /v1/login` (password), `POST /v1/keys`
   (with a key you already have), or `codeloops admin key issue` (operator).
 - Signup modes, set with `serve --signup` or `CODELOOPS_SIGNUP`:
@@ -73,6 +75,58 @@ Archive with `PATCH {status: "archived"}`.
   failures for one user in 15 minutes.
 - Members list and revoke their own keys; tenant admins list and revoke every
   key in their tenant and create invites.
+
+### Request signing
+
+Signed requests are the only way in. The API key is a secret shared by the
+client and the server; requests carry a signature, never the key, and each
+signature is good for one request.
+
+```text
+apiKey     = cl_<id>_<secret>         id: 24 chars [0-9a-z]; secret: 32 random bytes, base64url (43 chars)
+keyId      = tok_<id>                 public: shown in key lists and logs
+Authorization: CodeLoops-HMAC-SHA256 Credential=<keyId>, Timestamp=<unix s>, Nonce=<nonce>, Signature=<hex>
+Signature  = hex(HMAC-SHA256(secret, canonical))
+canonical  = "CODELOOPS-HMAC-SHA256\n<keyId>\n<ts>\n<nonce>\n<METHOD>\n<path>\n<query>\n<hex SHA-256(body)>"
+```
+
+`<query>` is the raw query string without `?`, empty when there is none.
+`packages/api/src/signing.ts` is the reference implementation, and
+`packages/server/test/signing.test.ts` pins a test vector that matches openssl.
+`codeloops sign METHOD URL` and `scripts/sign-request.sh` print the header for
+curl and other raw HTTP clients.
+
+The server answers 401 when:
+
+- the Authorization header is missing, uses another scheme (`Bearer` included),
+  or is malformed, or the nonce is not 16 to 128 base64url characters;
+- the timestamp is more than 300 seconds from the server clock;
+- the timestamp predates the server start (the nonce cache is in memory, so a
+  restart cannot reopen the window for a captured request);
+- the key id is unknown or revoked, or the signature does not match;
+- the key already used the nonce in the window.
+
+Nonces are recorded only after the signature checks out, so callers without
+the key cannot fill the cache. Each key may hold 10,000 live nonces (about 33
+requests a second, sustained), so one busy key cannot crowd out another.
+Nonces drop out once their timestamp leaves the window.
+
+**Key storage.** The server needs each key's secret to check signatures, so
+`principals.ndjson` stores it sealed with AES-256-GCM under a 32 byte server
+key, bound to the key id. The server key lives outside the data directory:
+`--server-key`, `CODELOOPS_SERVER_KEY_FILE`, or
+`~/.config/codeloops/server.key`, created with mode 0600 on first use by
+`serve`, `init`, or `admin`, and refused when group or others can read it. A
+copy of the data directory alone cannot sign requests. Back the server key up
+separately; losing it invalidates every API key (users log in again for new
+ones).
+
+**Upgrading from bearer keys.** There is no compatibility mode. Keys issued
+before request signing stored only a hash, cannot sign, and are ignored; they
+stay in the append-only log. After upgrading the server and CLI, each user runs
+`codeloops connect --tenant T --user U --agent A` (or `codeloops login`) for new
+keys, or an operator runs `codeloops admin key issue T U --agent A` and hands
+the key over (`codeloops login --token KEY`).
 
 ### Rate limits
 

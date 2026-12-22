@@ -6,7 +6,7 @@ CodeLoops is rewritten from the ground up as the session layer for AI agents, on
 Bun + Effect. It replaces the Rust session-history service; see [Before 0.2.0](#before-020).
 
 - Append-only NDJSON storage: one log per session, a registry log per tenant.
-- Multi-tenant, multi-user scoping with bearer tokens, private and tenant-shared
+- Multi-tenant, multi-user scoping with API keys, private and tenant-shared
   sessions, and tenant admins.
 - REST API defined with Effect `HttpApi`, OpenAPI 3.1 spec in `openapi/`, and a
   generated TypeScript client in `packages/client`.
@@ -22,6 +22,16 @@ Bun + Effect. It replaces the Rust session-history service; see [Before 0.2.0](#
   timing) and by the CLI in `~/.local/state/codeloops/cli.log`. `--debug`,
   `codeloops doctor`, and `CODELOOPS_LOG_LEVEL`/`CODELOOPS_LOG_FORMAT`. Secrets
   are never logged. See `docs/DEBUGGING.md`.
+- Request signing is the only auth. Every request is signed with the API key
+  (`CodeLoops-HMAC-SHA256`, a timestamp, and a one-time nonce), so the key never
+  goes on the wire, and the server rejects unsigned and bearer requests, replayed
+  nonces, and timestamps outside a 300 second window. API keys are
+  `cl_<id>_<secret>`; the server stores each secret sealed with a server key
+  (`~/.config/codeloops/server.key`) kept outside the data directory.
+  `codeloops sign` and `scripts/sign-request.sh` sign requests for curl.
+  Breaking: keys issued before this change no longer authenticate. After
+  upgrading, run `codeloops connect` (or `login`) again, or have an operator
+  run `codeloops admin key issue`.
 - Rate limits: per-client token buckets on signup, login, account writes, bad
   API keys, and all requests, plus a server-wide cap on new accounts. 429
   `RateLimited` with `Retry-After`. Client IP comes from `cf-connecting-ip` only

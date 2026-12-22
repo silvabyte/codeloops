@@ -51,6 +51,7 @@ const options = {
   for: { type: "string" },
   ttl: { type: "string" },
   signup: { type: "string" },
+  "server-key": { type: "string" },
   debug: { type: "boolean" },
   help: { type: "boolean", short: "h" },
 } as const
@@ -86,7 +87,7 @@ export interface Context {
   readonly trace: Tracer
 }
 
-/** A client whose HTTP calls are traced. */
+/** A client whose HTTP calls are traced and signed with the API key. */
 export const clientFor = (ctx: Pick<Context, "trace">, url: string, token?: string): CodeLoopsClient =>
   createCodeLoopsClient({ baseUrl: url, fetch: ctx.trace.fetch, ...(token === undefined ? {} : { token }) })
 

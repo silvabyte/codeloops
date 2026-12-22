@@ -31,7 +31,7 @@ Prefer the hosted server? Skip `init` and `serve`, and connect with
 `--url https://api.codeloops.ai` (or set `CODELOOPS_URL=https://api.codeloops.ai`).
 Anyone can create a new tenant there.
 
-Prefer Docker? `docker build -t codeloops . && docker run -p 4777:4777 -v codeloops:/data codeloops`
+Prefer Docker? `docker build -t codeloops . && docker run -p 4777:4777 -v codeloops:/data -v codeloops-key:/key codeloops`
 (then `docker exec` into it for `codeloops admin` commands).
 
 ## Connect your agents
@@ -72,7 +72,10 @@ That prints one line to paste to the agent:
 
 Invites are single use and expire in 7 days (`--ttl HOURS`, `--admin` for an admin).
 
-**Accounts and keys.** Auth is a plain API key sent as `Authorization: Bearer cl_...`.
+**Accounts and keys.** Auth is an API key (`cl_...`). Every request is signed
+with it, a timestamp, and a one-time nonce, so the key never goes on the wire
+and a captured request cannot be replayed. There is no bearer mode. See
+[request signing](docs/ARCHITECTURE.md#request-signing).
 
 ```sh
 codeloops passwd --password -      # set a password so you can log in elsewhere
@@ -127,18 +130,24 @@ drop `--agent`.
 
 ## REST, for agents without a shell
 
+Signup and login are plain JSON. Every other call is signed: `codeloops sign`
+prints the header, and [`scripts/sign-request.sh`](scripts/sign-request.sh) does
+the same with only bash and openssl. Sign the exact bytes you send.
+
 ```sh
 # Sign up with an invite (or a new tenant on an open server), or log in; both return an API key
 curl -s localhost:4777/v1/signup -H 'content-type: application/json' \
   -d '{"tenant":"silvabyte","user":"alice","invite":"clinv_...","agent":"grok"}'
-TOKEN=$(curl -s localhost:4777/v1/login -H 'content-type: application/json' \
+export CODELOOPS_TOKEN=$(curl -s localhost:4777/v1/login -H 'content-type: application/json' \
   -d '{"tenant":"silvabyte","user":"mat","password":"...","agent":"grok"}' | jq -r .token)
 # Grok: "add an entry so I can pick this up in Codex"
-curl -s localhost:4777/v1/sessions/ses_.../handoff -H "authorization: Bearer $TOKEN" \
-  -H 'content-type: application/json' -d '{"agent":"grok","to":"codex","note":"Finish step 3"}'
+body='{"agent":"grok","to":"codex","note":"Finish step 3"}'
+curl -s localhost:4777/v1/sessions/ses_.../handoff -H 'content-type: application/json' --data-binary "$body" \
+  -H "authorization: $(scripts/sign-request.sh POST /v1/sessions/ses_.../handoff "$body")"
 # Any agent: find and pick up in one call
-curl -s localhost:4777/v1/pickup -H "authorization: Bearer $TOKEN" \
-  -H 'content-type: application/json' -d '{"agent":"codex","query":"xyz","from":"claude"}' | jq -r .context
+body='{"agent":"codex","query":"xyz","from":"claude"}'
+curl -s localhost:4777/v1/pickup -H 'content-type: application/json' --data-binary "$body" \
+  -H "authorization: $(printf '%s' "$body" | codeloops sign POST /v1/pickup --file -)" | jq -r .context
 ```
 
 The spec is at [`openapi/openapi.json`](openapi/openapi.json) and served at

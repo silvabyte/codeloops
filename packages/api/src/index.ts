@@ -45,6 +45,8 @@ import {
   UserList,
 } from "./schema.ts"
 
+import { SIGNATURE_SCHEME, SIGNATURE_WINDOW_SECONDS } from "./signing.ts"
+
 export * from "./errors.ts"
 export * from "./schema.ts"
 
@@ -57,7 +59,14 @@ export class Authentication extends HttpApiMiddleware.Service<Authentication, { 
   "codeloops/Authentication",
   {
     requiredForClient: true,
-    security: { bearer: HttpApiSecurity.bearer },
+    security: {
+      signed: HttpApiSecurity.http({ scheme: SIGNATURE_SCHEME }).pipe(
+        HttpApiSecurity.annotate(
+          OpenApi.Description,
+          `Every request is signed with the API key, which never goes on the wire. An API key is \`cl_<id>_<secret>\`: key id \`tok_<id>\`, and a 32 byte base64url secret. Send \`Authorization: ${SIGNATURE_SCHEME} Credential=<key id>, Timestamp=<unix seconds>, Nonce=<16-128 base64url chars>, Signature=<hex>\`, where Signature is hex(HMAC-SHA256(secret, canonical)) and canonical joins with newlines: CODELOOPS-HMAC-SHA256, key id, timestamp, nonce, METHOD, path, query without "?", hex(SHA-256(body)). Timestamps must be within ${SIGNATURE_WINDOW_SECONDS} seconds of the server clock, and each nonce is accepted once per key. \`codeloops sign\` prints the header; packages/api/src/signing.ts is the reference implementation.`,
+        ),
+      ),
+    },
     error: Unauthorized,
   },
 ) {}

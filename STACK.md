@@ -49,8 +49,8 @@ still uses Cloudflare, without code changes:
 cloudflared tunnel --url http://127.0.0.1:4777
 ```
 
-Or run the Docker image on any VPS (`docker run -p 4777:4777 -v codeloops:/data`).
-Every request needs an API key (sent as a bearer token), and tenants are isolated.
+Or run the Docker image on any VPS (`docker run -p 4777:4777 -v codeloops:/data -v codeloops-key:/key`).
+Every request is signed with an API key (the key itself is never sent), and tenants are isolated.
 
 ## If we move to Workers later
 

@@ -1,7 +1,8 @@
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { fetchHandler, type LimitOverrides, type Logger, makeServices, type Services } from "@codeloops/server"
+import { parseApiKey, signRequest } from "@codeloops/api/signing"
+import { fetchHandler, type LimitOverrides, type Logger, makeServices, type Services, Vault } from "@codeloops/server"
 
 export const ROOT = join(import.meta.dir, "..")
 export const CLI = join(ROOT, "packages", "cli", "src", "main.ts")
@@ -11,8 +12,10 @@ export const tempDir = (prefix = "codeloops-test-") => mkdtemp(join(tmpdir(), pr
 export interface TestServer {
   readonly url: string
   readonly dataDir: string
+  /** The server key, for `codeloops admin --server-key` against this server's data. */
+  readonly serverKeyFile: string
   readonly services: Services
-  /** Raw HTTP call with an optional bearer token. Returns status and parsed body. */
+  /** Raw HTTP call, signed when given an API key. Returns status and parsed body. */
   readonly call: (
     method: string,
     path: string,
@@ -34,7 +37,9 @@ export const startServer = async (
   } = {},
 ): Promise<TestServer> => {
   const dataDir = await tempDir()
-  const services = makeServices(dataDir, options)
+  const keyDir = await tempDir("codeloops-key-")
+  const serverKeyFile = join(keyDir, "server.key")
+  const services = makeServices(dataDir, { vault: await Vault.load(serverKeyFile), ...options })
   const { handler, dispose } = fetchHandler(services)
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -44,16 +49,17 @@ export const startServer = async (
   const url = `http://127.0.0.1:${server.port}`
   const call: TestServer["call"] = async (method, path, options = {}) => {
     const headers: Record<string, string> = { ...options.headers }
+    const payload = options.body === undefined ? undefined : JSON.stringify(options.body)
     if (options.token !== undefined) {
-      headers.authorization = `Bearer ${options.token}`
+      headers.authorization = await signed(options.token, method, `${url}${path}`, payload)
     }
-    if (options.body !== undefined) {
+    if (payload !== undefined) {
       headers["content-type"] = "application/json"
     }
     const response = await fetch(`${url}${path}`, {
       method,
       headers,
-      ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+      ...(payload === undefined ? {} : { body: payload }),
     })
     const text = await response.text()
     let body: unknown = text
@@ -73,14 +79,25 @@ export const startServer = async (
   return {
     url,
     dataDir,
+    serverKeyFile,
     services,
     call,
     stop: async () => {
       server.stop(true)
       await dispose()
       await rm(dataDir, { recursive: true, force: true })
+      await rm(keyDir, { recursive: true, force: true })
     },
   }
+}
+
+/** The Authorization header for one request signed with apiKey. */
+export const signed = (apiKey: string, method: string, url: string, body = ""): Promise<string> => {
+  const key = parseApiKey(apiKey)
+  if (key === undefined) {
+    throw new Error("not a CodeLoops API key")
+  }
+  return signRequest(key, { method, url, body: new TextEncoder().encode(body) })
 }
 
 /** Create a tenant (if needed) and a user, returning the user's API key. */

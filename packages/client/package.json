@@ -8,5 +8,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@codeloops/api": "workspace:*"
   }
 }
