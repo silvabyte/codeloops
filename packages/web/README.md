@@ -17,7 +17,8 @@ bun run web:preview    # serve the build at http://localhost:4778 (PORT=... to c
 `packages/web/dist` is a plain static site: one `index.html` plus hashed JS, CSS,
 and SVG files with relative paths. Any static host works.
 
-Cloudflare Pages:
+Cloudflare Pages (codeloops.ai deploys automatically on push to `main`; see
+[deploy](../../docs/DEPLOY.md#landing-page)). By hand:
 
 ```sh
 bun run web:build

@@ -3,7 +3,4 @@ node_modules
 *.tsbuildinfo
 .DS_Store
 data/
-notes/drafts
-logs/*.log
-logs/*.log*
 /packages/web/dist/
