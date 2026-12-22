@@ -5,41 +5,7 @@ registry with a REST API, an OpenAPI spec, a generated client, and a CLI. Read
 [development](docs/DEVELOPMENT.md) for commands and the code map, and
 [architecture](docs/ARCHITECTURE.md) before changing storage, scoping, or the API.
 
-## Track work with beads
-
-Use `bd` for all issue tracking. Do not create markdown task lists or use another
-tracker. Use `--json` for programmatic commands and `bd COMMAND --help` to check
-available flags.
-
-```sh
-bd ready --json
-bd show ISSUE_ID --json
-bd update ISSUE_ID --status in_progress --json
-bd create "Found bug" -t bug -p 1 --deps discovered-from:ISSUE_ID --json
-bd close ISSUE_ID --reason "Completed and verified" --json
-```
-
-Claim ready work before changing it. Link discovered work to its source issue.
-Priorities run from 0 (critical) to 4 (backlog); 2 is the default.
-
-Beads auto-exports changes to `.beads/issues.jsonl` and imports newer snapshots.
-In multiple worktrees, use the designated canonical database. If a handoff warns
-that worktree snapshots are stale, run `bd --no-auto-import ... --json` in the
-canonical checkout. Do not import an older snapshot over current issue state.
-Include the current canonical JSONL with the related commit; never commit the
-SQLite database. Commit, push, or open a PR only when the user requests it.
-
 ## Agent skills
-
-### Issue tracker
-
-Use Beads (`bd`) for all issues. External PRs are not a triage surface.
-See [issue tracker](docs/agents/issue-tracker.md).
-
-### Triage labels
-
-Use the five default triage roles as Beads labels.
-See [triage labels](docs/agents/triage-labels.md).
 
 ### Domain docs
 

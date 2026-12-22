@@ -7,7 +7,6 @@
       "!**/dist",
       "!packages/client/src/generated",
       "!openapi",
-      "!.beads",
       "!history",
       "!media"
     ]
