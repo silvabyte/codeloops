@@ -14,7 +14,7 @@ export interface Io {
 
 export class UsageError extends Error {}
 
-export const options = {
+const options = {
   agent: { type: "string" },
   url: { type: "string" },
   token: { type: "string" },

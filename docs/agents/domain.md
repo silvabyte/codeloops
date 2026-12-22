@@ -25,6 +25,3 @@ If a needed term is missing, reconsider the wording or note the gap for
 
 Surface conflicts with existing ADRs explicitly, naming the decision and
 why it may need reconsideration.
-
-Keep AI planning/design artifacts under `history/`. Only read existing
-`history/` content when asked to review past planning.

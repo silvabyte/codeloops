@@ -16,8 +16,8 @@ requirements that fight Workers:
    objects cannot be appended to. Every append becomes read the whole log,
    rewrite the whole log, with races between agents writing at once. The fix is a
    Durable Object per session or tenant to serialize writes. At that point the
-   real store is Durable Object SQLite and NDJSON is only an export format. You
-   asked for NDJSON as the store, not as a view.
+   real store is Durable Object SQLite and NDJSON is only an export format. CodeLoops
+   needs NDJSON as the store, not as a view.
 2. **Queries are jq.** Workers cannot spawn the `jq` binary. You would need a WASM
    build of jq, inside Worker CPU and memory limits. Here the server runs the real
    jq 1.7+ binary, sandboxed with an empty environment, no module loading, and a

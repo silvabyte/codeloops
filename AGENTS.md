@@ -48,6 +48,4 @@ agents before describing the product. Use the founder's direct, personal voice
 and supplied humor. Keep agent-specific integrations in the support details;
 they do not define the product's scope.
 
-Store new AI planning/design artifacts under `history/`, not the repository root.
-Only read existing `history/` content when asked to review past planning. Preserve
-unfamiliar changes until you understand who owns them.
+Preserve unfamiliar changes until you understand who owns them.

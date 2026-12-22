@@ -40,7 +40,6 @@
     "@codeloops/api": "workspace:*",
     "@codeloops/client": "workspace:*",
     "@codeloops/server": "workspace:*",
-    "@effect/platform-bun": "4.2.1",
     "effect": "4.2.1"
   }
 }

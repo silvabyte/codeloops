@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises"
 import { VERSION } from "@codeloops/api"
-import { type CodeLoopsClient, CodeLoopsError, type Session } from "@codeloops/client"
+import { CodeLoopsError, type Session } from "@codeloops/client"
 import { Directory, fingerprint, Layout, loggerFromEnv, serve } from "@codeloops/server"
 
 import { accountCommands, invitePrompt } from "./account.ts"
@@ -20,8 +20,6 @@ import {
 import { configPath, defaultDataDir, NotConnected, readConfig, saveProfile } from "./config.ts"
 import { createTracer, safeFlags } from "./trace.ts"
 import { parseTranscript } from "./transcript.ts"
-
-export { type Io, UsageError }
 
 const SESSION_ID = /^ses_[0-9a-z]{16,40}$/
 
@@ -537,5 +535,3 @@ const execute = async (ctx: Context, command: string, handler: (ctx: Context) =>
     return fail(1, error instanceof Error ? error.message : String(error))
   }
 }
-
-export type { CodeLoopsClient }

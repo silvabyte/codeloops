@@ -75,6 +75,10 @@ curl -s https://api.codeloops.ai/health
 
 ## Landing page
 
+Pushes to `main` that touch `packages/web` deploy automatically through
+[`deploy-web.yml`](../.github/workflows/deploy-web.yml) (secrets
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`). To deploy by hand:
+
 ```sh
 bun run web:build
 bunx wrangler pages deploy packages/web/dist --project-name codeloops

@@ -12,7 +12,7 @@ import {
   VERSION,
 } from "@codeloops/api"
 import * as Effect from "effect/Effect"
-import { HttpRouter, HttpServer } from "effect/http"
+import { HttpServer } from "effect/http"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
 import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
@@ -377,6 +377,3 @@ export const routes = (services: Services) =>
     ),
     HttpApiScalar.layer(CodeLoopsApi, { path: "/docs" }),
   ).pipe(Layer.provide(HttpServer.layerServices))
-
-export type Routes = ReturnType<typeof routes>
-export { HttpRouter }
