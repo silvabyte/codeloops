@@ -1,0 +1,17 @@
+{
+  "name": "@codeloops/server",
+  "version": "0.2.0",
+  "description": "CodeLoops server: append-only NDJSON session store, jq queries, multi-tenant auth, REST.",
+  "license": "MIT",
+  "author": "Mat Silva / SilvaByte",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@codeloops/api": "workspace:*",
+    "@effect/platform-bun": "4.2.1",
+    "effect": "4.2.1"
+  }
+}
