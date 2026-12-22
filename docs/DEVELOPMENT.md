@@ -40,6 +40,7 @@ bun run web:dev      # landing page dev server; see packages/web/README.md
 | `packages/cli/src/account.ts` | `connect`, signup, login, keys, invites, the agent prompt. |
 | `packages/cli/src/config.ts` | Client config: per-tenant profiles and resolution order. |
 | `packages/web` | Static landing page (Bun HTML bundler). Not part of the binary. |
+| `deploy/` | systemd units, tunnel config, and install script for api.codeloops.ai. See [deploy](DEPLOY.md). |
 | `test/helpers.ts` | Isolated servers, users, and CLI subprocesses for tests. |
 
 ## Tests

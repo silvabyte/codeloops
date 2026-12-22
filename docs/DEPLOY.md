@@ -1,0 +1,80 @@
+# Deploy
+
+Production layout for codeloops.ai:
+
+| Host | What serves it |
+| --- | --- |
+| `https://codeloops.ai` | Landing page (`packages/web/dist`) on Cloudflare Pages. |
+| `https://api.codeloops.ai` | `codeloops serve` on a home server, reached through its own Cloudflare tunnel. |
+
+The files live in [`deploy/`](../deploy).
+
+## API server
+
+`codeloops-server` is a systemd user unit. It runs the compiled binary from
+`~/.local/bin/codeloops`, bound to `127.0.0.1:4777` with `Restart=always`.
+
+| Setting | Value |
+| --- | --- |
+| Data | `~/.local/share/codeloops` (mode 0700, append-only NDJSON) |
+| Signup | `open`: anyone can create a new tenant. Joining an existing tenant needs an invite. |
+| CORS | Off. The landing page never calls the API, and CLI or server-side agents do not need it. |
+| Health | `GET /health` returns `{"ok":true,"version":"...","signup":"open"}` |
+
+Install or upgrade (builds, installs the binary and unit, enables and restarts it):
+
+```sh
+git pull && deploy/install-server.sh
+```
+
+The user needs lingering so the unit runs without a login session:
+`loginctl enable-linger "$USER"`.
+
+```sh
+systemctl --user status codeloops-server
+journalctl --user -u codeloops-server -f
+curl -s http://127.0.0.1:4777/health
+```
+
+## Tunnel for api.codeloops.ai
+
+A separate, locally-managed tunnel named `codeloops-api`. It does not share
+config or a service with any other tunnel on the host.
+
+```sh
+cloudflared tunnel create codeloops-api            # prints TUNNEL_ID
+sed -e "s/TUNNEL_ID/<id>/g" -e "s#/home/USER#$HOME#" deploy/config-codeloops-api.yml.example \
+  > ~/.cloudflared/config-codeloops-api.yml
+cloudflared tunnel --config ~/.cloudflared/config-codeloops-api.yml ingress validate
+install -m 644 deploy/cloudflared-codeloops-api.service ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now cloudflared-codeloops-api
+```
+
+### DNS
+
+`api.codeloops.ai` needs a proxied CNAME to `<TUNNEL_ID>.cfargotunnel.com`.
+
+`cloudflared tunnel route dns` only writes to the zone of the origin certificate
+in `~/.cloudflared/cert.pem`. If that zone is not `codeloops.ai`, do not run it:
+cloudflared would create the record under the wrong zone. Add the record in the
+Cloudflare dashboard instead (codeloops.ai, DNS, Add record):
+
+| Type | Name | Target | Proxy |
+| --- | --- | --- | --- |
+| CNAME | `api` | `<TUNNEL_ID>.cfargotunnel.com` | Proxied |
+
+The codeloops.ai zone must be in the same Cloudflare account as the tunnel.
+Then check:
+
+```sh
+curl -s https://api.codeloops.ai/health
+```
+
+## Landing page
+
+```sh
+bun run web:build
+bunx wrangler pages deploy packages/web/dist --project-name codeloops
+```
+
+See [packages/web](../packages/web/README.md).

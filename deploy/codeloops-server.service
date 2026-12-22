@@ -1,0 +1,26 @@
+# CodeLoops API server for https://api.codeloops.ai (systemd user unit).
+# Install with deploy/install-server.sh. Listens on loopback only; the
+# codeloops-api Cloudflare tunnel is the only public path in.
+[Unit]
+Description=CodeLoops API server (api.codeloops.ai)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+Environment=CODELOOPS_DATA=%h/.local/share/codeloops
+# Public host: anyone may create a new tenant. Joining an existing tenant still needs an invite.
+Environment=CODELOOPS_SIGNUP=open
+ExecStart=%h/.local/bin/codeloops serve --host 127.0.0.1 --port 4777
+Restart=always
+RestartSec=2s
+TimeoutStopSec=15
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/share/codeloops
+
+[Install]
+WantedBy=default.target

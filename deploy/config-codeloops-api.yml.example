@@ -1,0 +1,10 @@
+# Copy to ~/.cloudflared/config-codeloops-api.yml and replace TUNNEL_ID with
+# the id printed by `cloudflared tunnel create codeloops-api`.
+tunnel: TUNNEL_ID
+credentials-file: /home/USER/.cloudflared/TUNNEL_ID.json
+metrics: 127.0.0.1:20244
+
+ingress:
+  - hostname: api.codeloops.ai
+    service: http://127.0.0.1:4777
+  - service: http_status:404

@@ -162,23 +162,22 @@
           <h2>Plug it in.</h2>
           <p>
             You need <a href="https://bun.sh">Bun</a> 1.3+ and <a href="https://jqlang.org">jq</a> 1.7+. Build the
-            binary, create your tenant, start the server.
+            CLI, then point your agents at the hosted server.
           </p>
         </div>
         <ol class="steps">
           <li>
-            <h3>Install and start</h3>
+            <h3>Install the CLI</h3>
             <pre><code>git clone https://github.com/silvabyte/codeloops.git
-cd codeloops && bun install && bun run build
+cd codeloops &amp;&amp; bun install &amp;&amp; bun run build
 export PATH="$PWD/dist:$PATH"
-codeloops init --tenant acme --user you
-codeloops serve &amp;</code></pre>
+export CODELOOPS_URL=https://api.codeloops.ai</code></pre>
           </li>
           <li>
             <h3>Connect each agent</h3>
             <p>Tell any agent with a shell:</p>
-            <blockquote>Connect yourself to codeloops for tenant acme as user you.</blockquote>
-            <pre><code>codeloops connect --tenant acme --user you --agent claude</code></pre>
+            <blockquote>Connect yourself to codeloops at https://api.codeloops.ai for tenant acme as user you.</blockquote>
+            <pre><code>codeloops connect --url https://api.codeloops.ai --tenant acme --user you --agent claude</code></pre>
           </li>
           <li>
             <h3>Hand off and pick up</h3>
@@ -188,8 +187,10 @@ codeloops pickup xyz --from codex --agent claude</code></pre>
           </li>
         </ol>
         <p class="start__more">
-          Prefer Docker? <code>docker run -p 4777:4777 -v codeloops:/data codeloops</code>. Agents without a shell,
-          like ChatGPT or Grok on the web, use the REST API documented at <code>/docs</code> on your server.
+          Agents without a shell, like ChatGPT or Grok on the web, use the REST API documented at
+          <a href="https://api.codeloops.ai/docs">api.codeloops.ai/docs</a>. Rather keep your sessions on your own
+          machine? Run <code>codeloops init --tenant acme --user you &amp;&amp; codeloops serve</code> and drop
+          <code>--url</code>, or use Docker: <code>docker run -p 4777:4777 -v codeloops:/data codeloops</code>.
           <a href="https://github.com/silvabyte/codeloops#readme">Read the full guide</a>.
         </p>
       </section>

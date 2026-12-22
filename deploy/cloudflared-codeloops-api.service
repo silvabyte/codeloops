@@ -1,0 +1,19 @@
+# Locally-managed Cloudflare tunnel "codeloops-api" for api.codeloops.ai
+# (systemd user unit). Separate from every other tunnel on the host.
+[Unit]
+Description=Cloudflare Tunnel: codeloops-api (api.codeloops.ai)
+After=network-online.target codeloops-server.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/cloudflared --config %h/.cloudflared/config-codeloops-api.yml --no-autoupdate tunnel run
+Restart=always
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+UMask=0077
+
+[Install]
+WantedBy=default.target

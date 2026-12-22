@@ -26,6 +26,10 @@ codeloops init --tenant silvabyte --user mat   # your tenant, you as admin, save
 codeloops serve &                # http://127.0.0.1:4777, API docs at /docs
 ```
 
+Prefer the hosted server? Skip `init` and `serve`, and connect with
+`--url https://api.codeloops.ai` (or set `CODELOOPS_URL=https://api.codeloops.ai`).
+Anyone can create a new tenant there.
+
 Prefer Docker? `docker build -t codeloops . && docker run -p 4777:4777 -v codeloops:/data codeloops`
 (then `docker exec` into it for `codeloops admin` commands).
 
@@ -161,6 +165,7 @@ tenant with `--shared`.
 | Build, test, regenerate the spec and client | [Development](docs/DEVELOPMENT.md) |
 | Why Bun + Effect instead of the full CAFE stack | [STACK.md](STACK.md) |
 | Landing page: preview and deploy | [packages/web](packages/web/README.md) |
+| Production: api.codeloops.ai server and tunnel | [Deploy](docs/DEPLOY.md) |
 
 ## License
 
