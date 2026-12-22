@@ -236,7 +236,7 @@ export const IssuedToken = Schema.Struct({
 }).annotate({
   identifier: "IssuedToken",
   description:
-    "A new API key (`cl_...`). Sign every request with it (scheme CodeLoops-HMAC-SHA256); it is never sent. It is shown once; the server keeps only its secret, sealed.",
+    "A new API key (`cl_...`), an Ed25519 private key. Sign every request with it (scheme CodeLoops-Ed25519); it is never sent. It is shown once; the server keeps only the public key.",
 })
 
 export const SignupMode = Schema.Literals(["open", "invite"]).annotate({

@@ -1,5 +1,5 @@
 import type { Principal } from "@codeloops/api"
-import { parseAuthorization, SIGNATURE_WINDOW_SECONDS, sameHex, signatureFor } from "@codeloops/api/signing"
+import { parseAuthorization, SIGNATURE_WINDOW_SECONDS, verifySignature } from "@codeloops/api/signing"
 
 import type { Directory } from "./directory.ts"
 
@@ -94,7 +94,8 @@ const reject = (reason: string, keyId?: string): Verified => ({
 })
 
 /**
- * Verify a signed request: header format, freshness, key, signature, then
+ * Verify a signed request: header format, freshness, key, signature (against
+ * the key's public key), then
  * the nonce. The nonce is only recorded once the signature checks out, so
  * callers without the key cannot fill the cache.
  */
@@ -120,16 +121,24 @@ export const verifySigned = async (
   }
   const caller = await directory.signingKey(parts.credential)
   if (caller === undefined) {
-    return reject("unknown or revoked API key", parts.credential)
+    return reject(
+      "unknown or revoked API key (keys from before Ed25519 signing count as unknown); get a new one with codeloops connect or codeloops login",
+      parts.credential,
+    )
   }
-  const expected = await signatureFor(caller.key, {
-    method: request.method,
-    url: request.url,
-    body: request.body,
-    timestamp: parts.timestamp,
-    nonce: parts.nonce,
-  })
-  if (!sameHex(expected, parts.signature)) {
+  const valid = await verifySignature(
+    caller.publicKey,
+    parts.credential,
+    {
+      method: request.method,
+      url: request.url,
+      body: request.body,
+      timestamp: parts.timestamp,
+      nonce: parts.nonce,
+    },
+    parts.signature,
+  )
+  if (!valid) {
     return reject("signature does not match the request", parts.credential)
   }
   const used = nonces.use(parts.credential, parts.nonce, parts.timestamp, now)

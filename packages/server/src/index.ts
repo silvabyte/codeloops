@@ -40,4 +40,3 @@ export { fetchHandler, makeServices, type ServeOptions, type ServiceOptions, ser
 export { canEdit, canRead, type RegistryEvent, SessionStore } from "./sessions.ts"
 export { NonceCache, type SignedRequest, type Verified, verifySigned } from "./signing.ts"
 export { annotate, newRequestId, REQUEST_ID_HEADER, traced } from "./trace.ts"
-export { Vault } from "./vault.ts"

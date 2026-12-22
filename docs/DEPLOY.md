@@ -18,7 +18,7 @@ The files live in [`deploy/`](../deploy).
 | --- | --- |
 | Data | `~/.local/share/codeloops` (mode 0700, append-only NDJSON) |
 | Signup | `open`: anyone can create a new tenant. Joining an existing tenant needs an invite. |
-| Server key | `~/.config/codeloops/server.key` (mode 0600, created by `install-server.sh` via `codeloops admin server-key`; the unit reads it). Seals API key secrets. Back it up apart from the data; losing it invalidates every API key. See [request signing](ARCHITECTURE.md#request-signing). |
+| Secrets | None. API keys are stored as Ed25519 public keys, so the data directory is the only thing to back up. See [request signing](ARCHITECTURE.md#request-signing). |
 | Rate limits | On. Per client IP from `cf-connecting-ip`, trusted because cloudflared connects over loopback. See [architecture](ARCHITECTURE.md#rate-limits). |
 | CORS | Off. The landing page never calls the API, and CLI or server-side agents do not need it. |
 | Health | `GET /health` returns `{"ok":true,"version":"...","signup":"open"}` |

@@ -40,10 +40,6 @@ export const configPath = (env: Env): string =>
 export const defaultDataDir = (env: Env): string =>
   env.CODELOOPS_DATA ?? join(xdg(env, "XDG_DATA_HOME", join(".local", "share")), "codeloops")
 
-/** $CODELOOPS_SERVER_KEY_FILE, else $XDG_CONFIG_HOME/codeloops/server.key. Kept out of the data directory. */
-export const defaultServerKeyFile = (env: Env): string =>
-  env.CODELOOPS_SERVER_KEY_FILE ?? join(xdg(env, "XDG_CONFIG_HOME", ".config"), "codeloops", "server.key")
-
 export const readConfig = async (env: Env): Promise<ClientConfig> => {
   try {
     return JSON.parse(await readFile(configPath(env), "utf8")) as ClientConfig

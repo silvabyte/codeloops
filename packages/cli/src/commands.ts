@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises"
 import { VERSION } from "@codeloops/api"
 import { signRequest } from "@codeloops/api/signing"
 import { CodeLoopsError, type Session, signingKeyFor } from "@codeloops/client"
-import { Directory, fingerprint, Layout, loggerFromEnv, serve, Vault } from "@codeloops/server"
+import { Directory, fingerprint, Layout, loggerFromEnv, serve } from "@codeloops/server"
 
 import { accountCommands, invitePrompt } from "./account.ts"
 import {
@@ -18,7 +18,7 @@ import {
   resolveTraced,
   UsageError,
 } from "./cli-kit.ts"
-import { configPath, defaultDataDir, defaultServerKeyFile, NotConnected, readConfig, saveProfile } from "./config.ts"
+import { configPath, defaultDataDir, NotConnected, readConfig, saveProfile } from "./config.ts"
 import { createTracer, safeFlags } from "./trace.ts"
 import { parseTranscript } from "./transcript.ts"
 
@@ -53,14 +53,13 @@ Sessions
 
 Server
   codeloops init [--tenant T] [--user U] [--url URL] [--data DIR]   create a tenant + admin locally and connect
-  codeloops serve [--host H] [--port P] [--data DIR] [--signup invite|open] [--server-key FILE]
+  codeloops serve [--host H] [--port P] [--data DIR] [--signup invite|open]
                     invite (default): private server, users join by invite code
                     open: anyone can sign up and create a new tenant
                     rate limits are per client address; CODELOOPS_RATE_LIMIT=off disables them
   codeloops users list | users add USER [--admin] [--agent A]        (tenant admins, over REST)
   codeloops admin tenants | admin tenant add T | admin user add T U [--admin] [--agent A]
   codeloops admin invite T [--admin] [--for USER] | admin key issue T U [--agent A] | admin key revoke KEY_ID
-  codeloops admin server-key          create the server key if missing and print its path
                                                                      (operator, local --data DIR)
 
 Debugging
@@ -72,8 +71,6 @@ Debugging
 Common flags: --tenant T (or CODELOOPS_TENANT) picks a connection, --agent NAME (or CODELOOPS_AGENT),
 --url, --token (an API key), --json. Passwords: --password P, --password - (stdin), or CODELOOPS_PASSWORD.
 Config: ${"$"}CODELOOPS_CONFIG or ~/.config/codeloops/config.json. Data: ${"$"}CODELOOPS_DATA or ~/.local/share/codeloops.
-Server key (seals API key secrets; serve, init, admin): --server-key, ${"$"}CODELOOPS_SERVER_KEY_FILE,
-or ~/.config/codeloops/server.key. Created on first use. Losing it invalidates every API key.
 `
 
 const line = (session: Session): string => {
@@ -302,20 +299,14 @@ const sessionCommands: Record<string, (ctx: Context) => Promise<void>> = {
   },
 }
 
-const serverKeyFile = (io: Io, flags: Flags): string => flags["server-key"] ?? defaultServerKeyFile(io.env)
-
-/** The local directory an operator manages, opened with the server key. */
-const directory = async (io: Io, flags: Flags): Promise<Directory> =>
-  new Directory(new Layout(flags.data ?? defaultDataDir(io.env)), await Vault.load(serverKeyFile(io, flags)))
+/** The local directory an operator manages. */
+const directory = (io: Io, flags: Flags): Directory => new Directory(new Layout(flags.data ?? defaultDataDir(io.env)))
 
 const adminCommands = async ({ io, flags, args }: Context): Promise<void> => {
-  const dir = await directory(io, flags)
+  const dir = directory(io, flags)
   const [noun, verb, a, b] = args
   const role = flags.admin ? "admin" : "member"
-  if (noun === "server-key") {
-    // Loading the vault creates the key when missing; deploy scripts run this before a sandboxed serve.
-    io.out(`${serverKeyFile(io, flags)}\n`)
-  } else if (noun === "tenants") {
+  if (noun === "tenants") {
     io.out(`${(await dir.listTenants()).join("\n")}\n`)
   } else if (noun === "tenant" && verb === "add") {
     await dir.createTenant(need(a, "admin tenant add needs a tenant"))
@@ -338,7 +329,7 @@ const adminCommands = async ({ io, flags, args }: Context): Promise<void> => {
     io.err(`\nGive the agent:\n\n${invitePrompt(url, tenant, invite.user, invite.code)}\n`)
   } else {
     throw new UsageError(
-      "admin: server-key | tenants | tenant add T | user add T U | invite T [--for U] | key issue T U | key revoke KEY_ID",
+      "admin: tenants | tenant add T | user add T U | invite T [--for U] | key issue T U | key revoke KEY_ID",
     )
   }
 }
@@ -349,7 +340,7 @@ const isKey = (noun: string | undefined) => noun === "key" || noun === "token"
 /** First run on the server machine: one tenant, one admin user, connection saved as a profile. */
 const init = async ({ io, flags }: Context): Promise<void> => {
   const data = flags.data ?? defaultDataDir(io.env)
-  const dir = await directory(io, flags)
+  const dir = directory(io, flags)
   const tenant = flags.tenant ?? "personal"
   const user = flags.user ?? (io.env.USER ?? "me").toLowerCase().replace(/[^a-z0-9._-]/g, "-")
   if (!(await dir.hasTenant(tenant))) {
@@ -394,7 +385,6 @@ const serveCommand = async ({ io, flags }: Context): Promise<void> => {
     hostname: flags.host ?? "127.0.0.1",
     port,
     signup,
-    serverKeyFile: serverKeyFile(io, flags),
     ...(rateLimit === "off" ? { rateLimit: false as const } : {}),
     logger: loggerFromEnv(env),
   })

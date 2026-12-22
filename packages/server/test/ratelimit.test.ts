@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { rm } from "node:fs/promises"
-import { formatApiKey, newSecret } from "@codeloops/api/signing"
-import { clientAddress, clientKey, fetchHandler, makeServices, RateLimiter, Vault } from "@codeloops/server"
+import { formatApiKey } from "@codeloops/api/signing"
+import { clientAddress, clientKey, fetchHandler, makeServices, RateLimiter } from "@codeloops/server"
 
-import { startServer, type TestServer, tempDir } from "../../../test/helpers.ts"
+import { randomPrivateKey, startServer, type TestServer, tempDir } from "../../../test/helpers.ts"
 
 const request = (headers: Record<string, string> = {}) => new Request("http://codeloops.test/health", { headers })
 
@@ -157,7 +157,7 @@ describe("rate limits over HTTP", () => {
     const statuses: number[] = []
     for (let i = 0; i < 21; i++) {
       // Well-formed keys that the server never issued, so each request is signed but unknown.
-      const guess = formatApiKey({ keyId: `tok_${`guess${i}`.padEnd(24, "0")}`, secret: newSecret() })
+      const guess = formatApiKey({ keyId: `tok_${`guess${i}`.padEnd(24, "0")}`, privateKey: randomPrivateKey() })
       statuses.push((await server.call("GET", "/v1/me", { token: guess, headers })).status)
     }
     expect(statuses.slice(0, 20).every((status) => status === 401)).toBe(true)
@@ -176,7 +176,6 @@ describe("configuration", () => {
   test("a spoofed cf-connecting-ip from a remote peer does not escape its limit", async () => {
     const dataDir = await tempDir()
     const services = makeServices(dataDir, {
-      vault: Vault.ephemeral(),
       rateLimit: { requests: { capacity: 2, per: 60_000 } },
     })
     const { handler, dispose } = fetchHandler(services)
@@ -195,7 +194,7 @@ describe("configuration", () => {
 
   test("rateLimit: false turns limits off", async () => {
     const dataDir = await tempDir()
-    const services = makeServices(dataDir, { vault: Vault.ephemeral(), rateLimit: false })
+    const services = makeServices(dataDir, { rateLimit: false })
     const { handler, dispose } = fetchHandler(services)
     try {
       for (let i = 0; i < 5; i++) {

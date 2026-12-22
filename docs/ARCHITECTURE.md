@@ -33,9 +33,10 @@ committed spec or client drifts from the contract.
 - Writes to one file are serialized in process; each append is fsynced. If a crash
   tears the last line, the next append starts on a fresh line and readers skip the
   torn fragment.
-- API key secrets are stored sealed with the server key (see
+- API keys are stored as Ed25519 public keys (see
   [request signing](#request-signing)), invite codes as SHA-256 hashes, and
-  passwords as argon2id hashes. `codeloops admin` changes are picked up by a
+  passwords as argon2id hashes. The server holds no secret that can sign a
+  request. `codeloops admin` changes are picked up by a
   running server without a restart.
 
 ## Data model
@@ -78,23 +79,25 @@ Archive with `PATCH {status: "archived"}`.
 
 ### Request signing
 
-Signed requests are the only way in. The API key is a secret shared by the
-client and the server; requests carry a signature, never the key, and each
-signature is good for one request.
+Signed requests are the only way in. The API key is an Ed25519 private key
+that only the client holds; the server stores the matching public key.
+Requests carry a signature, never the key, and each signature is good for one
+request.
 
 ```text
-apiKey     = cl_<id>_<secret>         id: 24 chars [0-9a-z]; secret: 32 random bytes, base64url (43 chars)
+apiKey     = cl_<id>_<privateKey>     id: 24 chars [0-9a-z]; privateKey: 32 byte Ed25519 seed (RFC 8032), base64url (43 chars)
 keyId      = tok_<id>                 public: shown in key lists and logs
-Authorization: CodeLoops-HMAC-SHA256 Credential=<keyId>, Timestamp=<unix s>, Nonce=<nonce>, Signature=<hex>
-Signature  = hex(HMAC-SHA256(secret, canonical))
-canonical  = "CODELOOPS-HMAC-SHA256\n<keyId>\n<ts>\n<nonce>\n<METHOD>\n<path>\n<query>\n<hex SHA-256(body)>"
+Authorization: CodeLoops-Ed25519 Credential=<keyId>, Timestamp=<unix s>, Nonce=<nonce>, Signature=<hex>
+Signature  = hex(Ed25519-sign(privateKey, canonical))   64 bytes, 128 hex chars
+canonical  = "CODELOOPS-ED25519\n<keyId>\n<ts>\n<nonce>\n<METHOD>\n<path>\n<query>\n<hex SHA-256(body)>"
 ```
 
 `<query>` is the raw query string without `?`, empty when there is none.
 `packages/api/src/signing.ts` is the reference implementation, and
-`packages/server/test/signing.test.ts` pins a test vector that matches openssl.
+`packages/server/test/signing.test.ts` pins a test vector that matches
+`openssl pkeyutl -sign -rawin`.
 `codeloops sign METHOD URL` and `scripts/sign-request.sh` print the header for
-curl and other raw HTTP clients.
+curl and other raw HTTP clients (the script needs OpenSSL 3).
 
 The server answers 401 when:
 
@@ -111,19 +114,20 @@ the key cannot fill the cache. Each key may hold 10,000 live nonces (about 33
 requests a second, sustained), so one busy key cannot crowd out another.
 Nonces drop out once their timestamp leaves the window.
 
-**Key storage.** The server needs each key's secret to check signatures, so
-`principals.ndjson` stores it sealed with AES-256-GCM under a 32 byte server
-key, bound to the key id. The server key lives outside the data directory:
-`--server-key`, `CODELOOPS_SERVER_KEY_FILE`, or
-`~/.config/codeloops/server.key`, created with mode 0600 on first use by
-`serve`, `init`, or `admin`, and refused when group or others can read it. A
-copy of the data directory alone cannot sign requests. Back the server key up
-separately; losing it invalidates every API key (users log in again for new
-ones).
+**Key storage.** When the server issues a key (signup, login, `POST /v1/keys`,
+`codeloops admin`), it generates an Ed25519 key pair, returns the private key
+once inside the API key, and appends only the public key to
+`principals.ndjson`. Nothing on the server can sign a request: a copy of the
+data directory, a backup, or a read of the whole host yields public keys,
+argon2id password hashes, and invite hashes. There is no server key to back
+up, rotate, or lose. Revoke a key to retire it; issue a new one to rotate.
 
-**Upgrading from bearer keys.** There is no compatibility mode. Keys issued
-before request signing stored only a hash, cannot sign, and are ignored; they
-stay in the append-only log. After upgrading the server and CLI, each user runs
+**Upgrading from earlier keys.** There is no compatibility mode. Bearer keys
+and HMAC keys (sealed under the old `server.key`) have no public key, so they
+are ignored; they stay in the append-only log. HMAC keys have the same
+`cl_<id>_<43 chars>` shape, so clients still try them and the server answers
+401 "unknown or revoked API key", naming `codeloops connect` and `codeloops
+login`. The old `server.key` file is no longer read; delete it. After upgrading the server and CLI, each user runs
 `codeloops connect --tenant T --user U --agent A` (or `codeloops login`) for new
 keys, or an operator runs `codeloops admin key issue T U --agent A` and hands
 the key over (`codeloops login --token KEY`).
