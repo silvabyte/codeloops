@@ -201,34 +201,6 @@ h3 {
   }
 }
 
-.facts {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--muted);
-}
-
-.facts li {
-  padding: 0.55em 0 0.55em 1.4em;
-  border-top: 1px solid var(--fog-deep);
-  position: relative;
-}
-
-.facts li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 1.05em;
-  width: 0.6em;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--loop);
-}
-
-.facts code {
-  color: var(--ink);
-}
-
 .beat .actions {
   display: flex;
   flex-wrap: wrap;
@@ -666,7 +638,7 @@ h3 {
 
 .steps {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(20px, 3vw, 40px);
   margin: 0;
   padding: 0;
@@ -719,7 +691,42 @@ h3 {
   color: var(--muted);
 }
 
+/* Questions */
+
+.faq {
+  padding: clamp(56px, 8vw, 104px) var(--edge);
+  border-top: 1.5px solid var(--ink);
+}
+
+.faq h2 {
+  font-size: clamp(2rem, 4vw, 3.2rem);
+  line-height: 1;
+  margin-bottom: 32px;
+}
+
+.faq dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px clamp(20px, 3vw, 40px);
+  margin: 0;
+}
+
+.faq dt {
+  font-weight: 700;
+  margin-bottom: 0.3em;
+}
+
+.faq dd {
+  margin: 0;
+  color: var(--muted);
+}
+
+.faq code {
+  color: var(--ink);
+}
+
 .foot {
+  border-top: 1px solid var(--fog-deep);
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -791,10 +798,6 @@ html:not(.js) .scenes {
 
   .prompt {
     font-size: clamp(1.8rem, 8.4vw, 2.6rem);
-  }
-
-  .facts li {
-    padding: 0.35em 0 0.35em 1.4em;
   }
 
   .beat .actions {
@@ -872,7 +875,8 @@ html:not(.js) .scenes {
     font-size: 0.75rem;
   }
 
-  .steps {
+  .steps,
+  .faq dl {
     grid-template-columns: 1fr;
   }
 }

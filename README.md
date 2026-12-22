@@ -1,17 +1,18 @@
 # CodeLoops
 
-Ever wish you could just say:
+What you want to type into Codex:
 
 > Pick up the session I had in Claude about the XYZ project.
 
-You already explained the problem to one agent, worked through the tradeoffs, and
-made the decisions. Then you switch to Codex, Cursor, or Grok and explain it all
-again.
+Except Codex has never heard of XYZ. You already explained the problem to one
+agent, worked through the tradeoffs, and made the decisions. Now you copy, paste,
+and explain it all again. You are the clipboard.
 
-CodeLoops is **the session layer for your AI agents**. Any agent can save its
-session to CodeLoops, and any other agent can find it, read it, and pick it up
-with full context. Every session is an append-only NDJSON log you can query with
-`jq`. Use it from the CLI or the REST API. Multi-tenant and multi-user.
+**Agents save their work to CodeLoops. Any other agent picks it up.** The plan,
+the decisions, the transcript, and a note on what comes next. Agents save when you
+ask them to or when their instructions say to; nothing is captured in the
+background. Every session is an append-only NDJSON log you can read with `jq`. Use
+it from the CLI or the REST API. Multi-tenant and multi-user.
 
 ## Quick start
 
