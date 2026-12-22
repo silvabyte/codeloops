@@ -1,22 +1,43 @@
 {
-  "name": "codeloops-opencode-bridge",
+  "name": "codeloops",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "description": "The session layer for AI agents: an append-only NDJSON session registry any agent can write, find, and pick up.",
+  "license": "MIT",
+  "author": "Mat Silva / SilvaByte",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/silvabyte/codeloops.git"
+  },
   "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
-    "test": "node --experimental-strip-types --test adapters/opencode/*.test.ts",
-    "typecheck": "tsc --noEmit",
-    "lint": "biome check adapters/opencode",
+    "codeloops": "bun packages/cli/src/main.ts",
+    "build": "bun build packages/cli/src/main.ts --compile --outfile dist/codeloops",
+    "gen": "bun scripts/gen-openapi.ts && bun scripts/gen-client.ts",
+    "check": "bun run typecheck && bun run lint && bun test",
+    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "bun test",
     "prepare": "husky"
   },
   "devDependencies": {
     "@biomejs/biome": "2.3.10",
     "@commitlint/cli": "^19.8.0",
     "@commitlint/config-conventional": "^19.8.0",
-    "@opencode-ai/plugin": "1.18.30",
-    "@types/node": "^22.15.3",
+    "@hey-api/openapi-ts": "0.99.0",
+    "@types/bun": "latest",
     "husky": "^9.1.7",
-    "typescript": "^5.8.3",
-    "ultracite": "^6.4.3"
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@codeloops/api": "workspace:*",
+    "@codeloops/client": "workspace:*",
+    "@codeloops/server": "workspace:*",
+    "@effect/platform-bun": "4.2.1",
+    "effect": "4.2.1"
   }
 }

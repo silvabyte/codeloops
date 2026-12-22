@@ -1,12 +1,8 @@
 node_modules
-/target/
 /dist/
 *.tsbuildinfo
 .DS_Store
 data/
 notes/drafts
-agents/**/fastagent.secrets.yaml
-agents/**/fastagent.config.yaml
-agents/**/fastagent.jsonl
 logs/*.log
 logs/*.log*
