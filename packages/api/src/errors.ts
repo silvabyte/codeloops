@@ -34,7 +34,10 @@ export class InvalidQuery extends Schema.TaggedError<InvalidQuery>()(
   { httpApiStatus: 400 },
 ) {}
 
-/** Too many failed logins for one user. Retry after the window passes. */
+/**
+ * Too many requests: failed logins for one user, or a client over a rate
+ * limit. Client limits come with a Retry-After header in seconds.
+ */
 export class RateLimited extends Schema.TaggedError<RateLimited>()(
   "RateLimited",
   { message: Schema.String },

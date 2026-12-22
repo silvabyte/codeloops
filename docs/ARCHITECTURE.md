@@ -128,6 +128,38 @@ stay in the append-only log. After upgrading the server and CLI, each user runs
 keys, or an operator runs `codeloops admin key issue T U --agent A` and hands
 the key over (`codeloops login --token KEY`).
 
+### Rate limits
+
+`packages/server/src/ratelimit.ts` runs before routing, so abusive traffic never
+reaches storage or argon2. Each rule is an in-memory token bucket per client
+address:
+
+| Rule | Limit | Charged on |
+| --- | --- | --- |
+| `requests` | 600 per minute | every request |
+| `signup` | 10 per hour | every `POST /v1/signup` |
+| `signupCreated` | 5 per day | 2xx signups only, so taken names and typos are free |
+| `signupGlobal` | 100 per hour, whole server | 2xx signups only |
+| `login` | 20 per 15 minutes | every `POST /v1/login` |
+| `badKeys` | 20 per 15 minutes | 401 responses on authenticated routes |
+| `accountWrites` | 30 per hour | `POST` to keys, users, invites, and password |
+
+- A rejected request answers 429 `RateLimited` with `Retry-After` and charges
+  nothing, so a blocked client recovers at the normal refill rate. Responses
+  carry `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` for the
+  tightest matching rule.
+- Clients are keyed by IP; IPv6 by /64. `cf-connecting-ip`, then the last
+  `x-forwarded-for` hop, is believed only when the socket peer is loopback
+  (cloudflared or a local reverse proxy). From any other peer those headers are
+  ignored, so they cannot be spoofed.
+- Direct loopback requests without a forwarding header are the operator's own
+  machine and are not limited.
+- State is in memory, bounded at 100,000 buckets, and resets on restart.
+- `CODELOOPS_RATE_LIMIT=off` disables limits. Embedders pass
+  `rateLimit: false` or per-rule overrides to `makeServices` or `serve`.
+- Behind Docker port publishing every peer can look like the bridge gateway, so
+  all clients share one bucket. Put a loopback proxy in front or turn limits off.
+
 ### CLI connections
 
 `codeloops connect --tenant T --user U --agent A` is the agent entry point. It

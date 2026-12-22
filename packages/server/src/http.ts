@@ -13,13 +13,14 @@ import {
 } from "@codeloops/api"
 import { SIGNATURE_SCHEME } from "@codeloops/api/signing"
 import * as Effect from "effect/Effect"
-import { HttpRouter, HttpServer, HttpServerRequest } from "effect/http"
+import { HttpServer, HttpServerRequest } from "effect/http"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
 import * as Layer from "effect/Layer"
 
 import type { Directory } from "./directory.ts"
 import type { Jq } from "./jq.ts"
 import { type Fields, type Logger, scrub } from "./log.ts"
+import type { RateLimiter } from "./ratelimit.ts"
 import type { SessionStore } from "./sessions.ts"
 import { type NonceCache, verifySigned } from "./signing.ts"
 import { annotate } from "./trace.ts"
@@ -34,6 +35,8 @@ export interface Services {
   readonly logger: Logger
   /** Nonces of signed requests in the signature window. */
   readonly nonces: NonceCache
+  /** Per-client rate limits applied before routing, or undefined when off. See ratelimit.ts. */
+  readonly limiter: RateLimiter | undefined
 }
 
 type DomainError = NotFound | Forbidden | Conflict | InvalidQuery | Unauthorized | RateLimited
@@ -398,6 +401,3 @@ export const routes = (services: Services) =>
     ),
     HttpApiScalar.layer(CodeLoopsApi, { path: "/docs" }),
   ).pipe(Layer.provide(HttpServer.layerServices))
-
-export type Routes = ReturnType<typeof routes>
-export { HttpRouter }

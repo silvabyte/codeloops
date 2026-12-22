@@ -13,7 +13,7 @@ import { type Context, clientFor, connect, need, print, resolveTraced, UsageErro
 import { DEFAULT_URL, type Profile, pick, readConfig, removeProfile, saveProfile, writeConfig } from "./config.ts"
 
 /** Agent instructions. Filled in with the connection when one is known. */
-export const agentPrompt = (who: { tenant?: string; user?: string; agent?: string } = {}): string => {
+const agentPrompt = (who: { tenant?: string; user?: string; agent?: string } = {}): string => {
   const tenant = who.tenant ?? "<tenant>"
   const user = who.user ?? "<user>"
   const agent = who.agent ?? "<you>"

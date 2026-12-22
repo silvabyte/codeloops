@@ -21,7 +21,7 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 export const systemHealth = <ThrowOnError extends boolean = false>(options?: Options<SystemHealthData, ThrowOnError>): RequestResult<SystemHealthResponses, unknown, ThrowOnError> => (options?.client ?? client).get<SystemHealthResponses, unknown, ThrowOnError>({ url: '/health', ...options });
 
 /**
- * Create an account and get an API key. No auth. Without invite, creates a new tenant and makes you its admin (servers in open signup mode only). With an invite code, joins the tenant that issued it.
+ * Create an account and get an API key. No auth. Without invite, creates a new tenant and makes you its admin (servers in open signup mode only). With an invite code, joins the tenant that issued it. Rate limited per client address; a 429 carries Retry-After.
  */
 export const authSignup = <ThrowOnError extends boolean = false>(options: Options<AuthSignupData, ThrowOnError>): RequestResult<AuthSignupResponses, AuthSignupErrors, ThrowOnError> => (options.client ?? client).post<AuthSignupResponses, AuthSignupErrors, ThrowOnError>({
     url: '/v1/signup',

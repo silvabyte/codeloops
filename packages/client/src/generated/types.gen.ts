@@ -426,6 +426,10 @@ export type AuthSignupErrors = {
      * Conflict
      */
     409: ConflictEncoded;
+    /**
+     * RateLimited
+     */
+    429: RateLimitedEncoded;
 };
 
 export type AuthSignupError = AuthSignupErrors[keyof AuthSignupErrors];

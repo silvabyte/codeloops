@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { VERSION } from "@codeloops/api"
 import { signRequest } from "@codeloops/api/signing"
-import { type CodeLoopsClient, CodeLoopsError, type Session, signingKeyFor } from "@codeloops/client"
+import { CodeLoopsError, type Session, signingKeyFor } from "@codeloops/client"
 import { Directory, fingerprint, Layout, loggerFromEnv, serve, Vault } from "@codeloops/server"
 
 import { accountCommands, invitePrompt } from "./account.ts"
@@ -21,8 +21,6 @@ import {
 import { configPath, defaultDataDir, defaultServerKeyFile, NotConnected, readConfig, saveProfile } from "./config.ts"
 import { createTracer, safeFlags } from "./trace.ts"
 import { parseTranscript } from "./transcript.ts"
-
-export { type Io, UsageError }
 
 const SESSION_ID = /^ses_[0-9a-z]{16,40}$/
 
@@ -58,6 +56,7 @@ Server
   codeloops serve [--host H] [--port P] [--data DIR] [--signup invite|open] [--server-key FILE]
                     invite (default): private server, users join by invite code
                     open: anyone can sign up and create a new tenant
+                    rate limits are per client address; CODELOOPS_RATE_LIMIT=off disables them
   codeloops users list | users add USER [--admin] [--agent A]        (tenant admins, over REST)
   codeloops admin tenants | admin tenant add T | admin user add T U [--admin] [--agent A]
   codeloops admin invite T [--admin] [--for USER] | admin key issue T U [--agent A] | admin key revoke KEY_ID
@@ -385,6 +384,10 @@ const serveCommand = async ({ io, flags }: Context): Promise<void> => {
   if (signup !== "invite" && signup !== "open") {
     throw new UsageError("--signup must be invite or open")
   }
+  const rateLimit = io.env.CODELOOPS_RATE_LIMIT ?? "on"
+  if (rateLimit !== "on" && rateLimit !== "off") {
+    throw new UsageError("CODELOOPS_RATE_LIMIT must be on or off")
+  }
   const env = flags.debug ? { ...io.env, CODELOOPS_LOG_LEVEL: "debug" } : io.env
   await serve({
     dataDir: flags.data ?? defaultDataDir(io.env),
@@ -392,6 +395,7 @@ const serveCommand = async ({ io, flags }: Context): Promise<void> => {
     port,
     signup,
     serverKeyFile: serverKeyFile(io, flags),
+    ...(rateLimit === "off" ? { rateLimit: false as const } : {}),
     logger: loggerFromEnv(env),
   })
 }
@@ -562,5 +566,3 @@ const execute = async (ctx: Context, command: string, handler: (ctx: Context) =>
     return fail(1, error instanceof Error ? error.message : String(error))
   }
 }
-
-export type { CodeLoopsClient }

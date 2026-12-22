@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { parseApiKey, signRequest } from "@codeloops/api/signing"
-import { fetchHandler, type Logger, makeServices, type Services, Vault } from "@codeloops/server"
+import { fetchHandler, type LimitOverrides, type Logger, makeServices, type Services, Vault } from "@codeloops/server"
 
 export const ROOT = join(import.meta.dir, "..")
 export const CLI = join(ROOT, "packages", "cli", "src", "main.ts")
@@ -19,24 +19,36 @@ export interface TestServer {
   readonly call: (
     method: string,
     path: string,
-    options?: { token?: string; body?: unknown },
-  ) => Promise<{ status: number; body: unknown; text: string; type: string | null }>
+    options?: { token?: string; body?: unknown; headers?: Record<string, string> },
+  ) => Promise<{ status: number; body: unknown; text: string; type: string | null; headers: Headers }>
   readonly stop: () => Promise<void>
 }
 
-/** A real HTTP server on a random port with an isolated data directory. */
+/**
+ * A real HTTP server on a random port with an isolated data directory. Test
+ * requests come from loopback, which rate limits exempt unless they carry a
+ * forwarding header such as cf-connecting-ip.
+ */
 export const startServer = async (
-  options: { readonly signup?: "open" | "invite"; readonly logger?: Logger } = {},
+  options: {
+    readonly signup?: "open" | "invite"
+    readonly logger?: Logger
+    readonly rateLimit?: LimitOverrides | false
+  } = {},
 ): Promise<TestServer> => {
   const dataDir = await tempDir()
   const keyDir = await tempDir("codeloops-key-")
   const serverKeyFile = join(keyDir, "server.key")
   const services = makeServices(dataDir, { vault: await Vault.load(serverKeyFile), ...options })
   const { handler, dispose } = fetchHandler(services)
-  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => handler(request) })
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (request, bun) => handler(request, bun.requestIP(request)?.address),
+  })
   const url = `http://127.0.0.1:${server.port}`
   const call: TestServer["call"] = async (method, path, options = {}) => {
-    const headers: Record<string, string> = {}
+    const headers: Record<string, string> = { ...options.headers }
     const payload = options.body === undefined ? undefined : JSON.stringify(options.body)
     if (options.token !== undefined) {
       headers.authorization = await signed(options.token, method, `${url}${path}`, payload)
@@ -56,7 +68,13 @@ export const startServer = async (
     } catch {
       // Non-JSON bodies (NDJSON exports, empty 404s) stay as text.
     }
-    return { status: response.status, body, text, type: response.headers.get("content-type") }
+    return {
+      status: response.status,
+      body,
+      text,
+      type: response.headers.get("content-type"),
+      headers: response.headers,
+    }
   }
   return {
     url,
