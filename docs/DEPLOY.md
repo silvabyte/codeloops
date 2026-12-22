@@ -36,6 +36,8 @@ journalctl --user -u codeloops-server -f
 curl -s http://127.0.0.1:4777/health
 ```
 
+Debug logging and tracing a CLI run through the server: see [debugging](DEBUGGING.md).
+
 ## Tunnel for api.codeloops.ai
 
 A separate, locally-managed tunnel named `codeloops-api`. It does not share

@@ -166,6 +166,7 @@ tenant with `--shared`.
 | Why Bun + Effect instead of the full CAFE stack | [STACK.md](STACK.md) |
 | Landing page: preview and deploy | [packages/web](packages/web/README.md) |
 | Production: api.codeloops.ai server and tunnel | [Deploy](docs/DEPLOY.md) |
+| Logs, trace ids, `--debug`, `codeloops doctor` | [Debugging](docs/DEBUGGING.md) |
 
 ## License
 

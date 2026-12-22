@@ -17,6 +17,11 @@ Bun + Effect. The Rust capture service is replaced; see `main` history for it.
   joins an agent to a tenant in one command. Self-service signup (`invite` or
   `open` server mode), password login, single-use invites, and per-agent API keys
   that can be listed and revoked. The CLI keeps one profile per tenant.
+- Observability: every CLI run has a trace id sent as `x-request-id`, logged by
+  the server on one structured line per request (caller, op, session, status,
+  timing) and by the CLI in `~/.local/state/codeloops/cli.log`. `--debug`,
+  `codeloops doctor`, and `CODELOOPS_LOG_LEVEL`/`CODELOOPS_LOG_FORMAT`. Secrets
+  are never logged. See `docs/DEBUGGING.md`.
 - Landing page in `packages/web`: a scroll-driven story from the copy-paste
   problem to a cross-agent handoff. Static build, deployable to any host.
 

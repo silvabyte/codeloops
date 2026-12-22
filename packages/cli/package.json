@@ -10,6 +10,7 @@
     "codeloops": "./src/main.ts"
   },
   "dependencies": {
+    "@codeloops/api": "workspace:*",
     "@codeloops/client": "workspace:*",
     "@codeloops/server": "workspace:*"
   }

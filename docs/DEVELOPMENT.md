@@ -36,9 +36,12 @@ bun run web:dev      # landing page dev server; see packages/web/README.md
 | `packages/server/src/jq.ts` | Sandboxed jq runner. |
 | `packages/server/src/context.ts` | Markdown pickup briefing. |
 | `packages/server/src/http.ts` | Effect handlers and auth middleware. |
+| `packages/server/src/log.ts` | Structured server logs and secret redaction. |
+| `packages/server/src/trace.ts` | Request ids and the one-line-per-request log. |
 | `packages/cli/src/commands.ts` | CLI dispatch, session, init, serve, and admin commands. |
 | `packages/cli/src/account.ts` | `connect`, signup, login, keys, invites, the agent prompt. |
 | `packages/cli/src/config.ts` | Client config: per-tenant profiles and resolution order. |
+| `packages/cli/src/trace.ts` | CLI trace ids, `--debug`, and the CLI log file. |
 | `packages/web` | Static landing page (Bun HTML bundler). Not part of the binary. |
 | `deploy/` | systemd units, tunnel config, and install script for api.codeloops.ai. See [deploy](DEPLOY.md). |
 | `test/helpers.ts` | Isolated servers, users, and CLI subprocesses for tests. |
@@ -57,7 +60,9 @@ bun run web:dev      # landing page dev server; see packages/web/README.md
 | `packages/cli/test/cli.test.ts` | CLI commands as subprocesses. |
 | `packages/cli/test/connect.test.ts` | Agent onboarding: connect, per-agent keys, two tenants, invites, logout. |
 | `packages/web/test/site.test.ts` | Landing page motion math, story timing, copy rules, static build. |
+| `test/tracing.e2e.test.ts` | CLI trace ids in server logs, doctor, no secrets in either log. |
 | `test/handoff.e2e.test.ts` | Claude to Grok to Codex to Claude handoff against `codeloops serve`. |
 
-Tests use temporary data and config directories and never touch
-`~/.config/codeloops` or `~/.local/share/codeloops`.
+Tests use temporary data, config, and HOME directories and never touch
+`~/.config/codeloops`, `~/.local/share/codeloops`, or `~/.local/state/codeloops`.
+See [debugging](DEBUGGING.md) for logs and tracing.

@@ -10,6 +10,20 @@ export {
 export { routes, type Services } from "./http.ts"
 export { Jq, resolveJq } from "./jq.ts"
 export { Layout } from "./layout.ts"
+export {
+  createLogger,
+  type Fields,
+  fingerprint,
+  type LogFormat,
+  type Logger,
+  type LogLevel,
+  loggerFromEnv,
+  REDACTED,
+  redact,
+  scrub,
+  silentLogger,
+} from "./log.ts"
 export { appendLines, parseLines, readLines } from "./ndjson.ts"
 export { fetchHandler, makeServices, type ServeOptions, serve } from "./serve.ts"
 export { canEdit, canRead, type RegistryEvent, SessionStore } from "./sessions.ts"
+export { annotate, newRequestId, REQUEST_ID_HEADER, traced } from "./trace.ts"

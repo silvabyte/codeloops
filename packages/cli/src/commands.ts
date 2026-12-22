@@ -1,11 +1,24 @@
 import { readFile } from "node:fs/promises"
+import { VERSION } from "@codeloops/api"
 import { type CodeLoopsClient, CodeLoopsError, type Session } from "@codeloops/client"
-import { Directory, Layout, serve } from "@codeloops/server"
-import * as Effect from "effect/Effect"
+import { Directory, fingerprint, Layout, loggerFromEnv, serve } from "@codeloops/server"
 
 import { accountCommands, invitePrompt } from "./account.ts"
-import { type Context, connect, type Flags, type Io, int, need, parse, print, UsageError } from "./cli-kit.ts"
-import { configPath, defaultDataDir, NotConnected, saveProfile } from "./config.ts"
+import {
+  type Context,
+  clientFor,
+  connect,
+  type Flags,
+  type Io,
+  int,
+  need,
+  parse,
+  print,
+  resolveTraced,
+  UsageError,
+} from "./cli-kit.ts"
+import { configPath, defaultDataDir, NotConnected, readConfig, saveProfile } from "./config.ts"
+import { createTracer, safeFlags } from "./trace.ts"
 import { parseTranscript } from "./transcript.ts"
 
 export { type Io, UsageError }
@@ -47,6 +60,12 @@ Server
   codeloops admin tenants | admin tenant add T | admin user add T U [--admin] [--agent A]
   codeloops admin invite T [--admin] [--for USER] | admin key issue T U [--agent A] | admin key revoke KEY_ID
                                                                      (operator, local --data DIR)
+
+Debugging
+  codeloops doctor [--json]           check config, server, and API key; prints a trace id to grep for
+  --debug (or CODELOOPS_DEBUG=1)      print each step and HTTP call to stderr (never keys or passwords)
+  CLI log: ${"$"}CODELOOPS_LOG_FILE or ~/.local/state/codeloops/cli.log (CODELOOPS_LOG_FILE=off disables)
+  Server log: CODELOOPS_LOG_LEVEL=debug|info|warn|error, CODELOOPS_LOG_FORMAT=text|json (stderr)
 
 Common flags: --tenant T (or CODELOOPS_TENANT) picks a connection, --agent NAME (or CODELOOPS_AGENT),
 --url, --token (an API key), --json. Passwords: --password P, --password - (stdin), or CODELOOPS_PASSWORD.
@@ -354,10 +373,87 @@ const serveCommand = async ({ io, flags }: Context): Promise<void> => {
   if (signup !== "invite" && signup !== "open") {
     throw new UsageError("--signup must be invite or open")
   }
-  await Effect.runPromise(
-    serve({ dataDir: flags.data ?? defaultDataDir(io.env), hostname: flags.host ?? "127.0.0.1", port, signup }),
-  )
+  const env = flags.debug ? { ...io.env, CODELOOPS_LOG_LEVEL: "debug" } : io.env
+  await serve({
+    dataDir: flags.data ?? defaultDataDir(io.env),
+    hostname: flags.host ?? "127.0.0.1",
+    port,
+    signup,
+    logger: loggerFromEnv(env),
+  })
 }
+
+interface Check {
+  readonly ok: boolean
+  readonly detail: string
+}
+
+/** Check the whole path an agent uses: config, server, API key. Reports instead of throwing. */
+const doctor = async (ctx: Context): Promise<void> => {
+  const { io, flags, trace } = ctx
+  const config = await readConfig(io.env)
+  const resolved = await resolveTraced(ctx)
+  const report: Record<string, unknown> = {
+    cli: VERSION,
+    trace: trace.id,
+    config: configPath(io.env),
+    profiles: Object.keys(config.profiles ?? {}),
+    current: config.current,
+    log: trace.logFile ?? "off",
+    url: resolved.url,
+    tenant: resolved.profile?.tenant,
+    user: resolved.profile?.user,
+    agent: resolved.agent,
+    key: resolved.token === undefined ? "none" : `${resolved.keySource} (fingerprint ${fingerprint(resolved.token)})`,
+  }
+  const client = clientFor(ctx, resolved.url, resolved.token)
+  const checks: Record<string, Check> = {}
+  try {
+    const health = await client.health()
+    checks.server = { ok: true, detail: `version ${health.version}, signup ${health.signup}` }
+  } catch (error) {
+    checks.server = { ok: false, detail: error instanceof Error ? error.message : String(error) }
+  }
+  if (resolved.token === undefined) {
+    checks.auth = { ok: false, detail: "no API key. Run: codeloops connect --tenant T --user U --agent A" }
+  } else if (checks.server?.ok) {
+    try {
+      const me = await client.me()
+      checks.auth = {
+        ok: true,
+        detail: `${me.user} (${me.role}) in ${me.tenant}${me.agent === undefined ? "" : `, agent ${me.agent}`}, key ${me.keyId ?? "-"}`,
+      }
+    } catch (error) {
+      checks.auth = { ok: false, detail: error instanceof Error ? error.message : String(error) }
+    }
+  }
+  const failed = Object.values(checks).some((check) => !check.ok)
+  if (flags.json) {
+    print(io, { ...report, checks })
+  } else {
+    for (const [name, value] of Object.entries(report)) {
+      if (value !== undefined) {
+        io.out(`${name.padEnd(9)}${Array.isArray(value) ? value.join(", ") || "-" : String(value)}
+`)
+      }
+    }
+    for (const [name, check] of Object.entries(checks)) {
+      io.out(`${name.padEnd(9)}${check.ok ? "ok" : "FAIL"}: ${check.detail}
+`)
+    }
+    io.out(
+      `
+Server side of this run: journalctl --user -u codeloops-server | grep ${trace.id}
+Client side: grep ${trace.id} ${trace.logFile ?? "<log file off>"}
+`,
+    )
+  }
+  if (failed) {
+    throw new DoctorFailed()
+  }
+}
+
+class DoctorFailed extends Error {}
 
 /** Run the CLI. Returns the process exit code. */
 export const run = async (argv: ReadonlyArray<string>, io: Io): Promise<number> => {
@@ -373,7 +469,8 @@ export const run = async (argv: ReadonlyArray<string>, io: Io): Promise<number> 
     io.out(HELP)
     return 0
   }
-  const ctx: Context = { io, flags: parsed.values, args }
+  const trace = createTracer({ env: io.env, command, debug: parsed.values.debug ?? false, err: io.err })
+  const ctx: Context = { io, flags: parsed.values, args, trace }
   const handler =
     command === "init"
       ? init
@@ -381,38 +478,57 @@ export const run = async (argv: ReadonlyArray<string>, io: Io): Promise<number> 
         ? serveCommand
         : command === "admin"
           ? adminCommands
-          : (sessionCommands[command] ?? accountCommands[command])
+          : command === "doctor"
+            ? doctor
+            : (sessionCommands[command] ?? accountCommands[command])
   if (handler === undefined) {
     io.err(`unknown command: ${command}\n\n${HELP}`)
     return 2
+  }
+  trace.note("start", { args: args.length, flags: safeFlags(parsed.values) })
+  const code = await execute(ctx, command, handler)
+  await trace.finish({ exit: code })
+  return code
+}
+
+/** Run one command handler, turning failures into a message and an exit code. */
+const execute = async (ctx: Context, command: string, handler: (ctx: Context) => Promise<void>): Promise<number> => {
+  const { io, trace } = ctx
+  const fail = (code: number, message: string, extra = ""): number => {
+    io.err(`codeloops ${command}: ${message}\n${extra}`)
+    trace.note("error", { message })
+    // Agents paste this line back to the human, who greps both logs for it.
+    io.err(
+      `trace ${trace.id}${trace.debugging ? "" : "; rerun with --debug for details"}${trace.logFile === undefined ? "" : `; log ${trace.logFile}`}\n`,
+    )
+    return code
   }
   try {
     await handler(ctx)
     return 0
   } catch (error) {
-    if (error instanceof NotConnected) {
-      io.err(`codeloops ${command}: ${error.message}\n`)
+    if (error instanceof DoctorFailed) {
       return 1
+    }
+    if (error instanceof NotConnected) {
+      return fail(1, error.message)
     }
     if (error instanceof UsageError) {
-      io.err(`codeloops ${command}: ${error.message}\n`)
-      return 2
+      return fail(2, error.message)
     }
     if (error instanceof CodeLoopsError) {
-      io.err(`codeloops ${command}: ${error.message}\n`)
-      if (error.status === 401) {
-        io.err(
-          `check your API key (codeloops connect, codeloops login, or codeloops init). Config: ${configPath(io.env)}\n`,
-        )
-      }
-      return 1
+      return fail(
+        1,
+        error.message,
+        error.status === 401
+          ? `check your API key (codeloops connect, codeloops login, or codeloops init). Config: ${configPath(io.env)}\n`
+          : "",
+      )
     }
     if (error instanceof TypeError && /fetch|connect/i.test(error.message)) {
-      io.err(`codeloops ${command}: cannot reach the server (${error.message}). Is codeloops serve running?\n`)
-      return 1
+      return fail(1, `cannot reach the server (${error.message}). Is codeloops serve running?`)
     }
-    io.err(`codeloops ${command}: ${error instanceof Error ? error.message : String(error)}\n`)
-    return 1
+    return fail(1, error instanceof Error ? error.message : String(error))
   }
 }
 

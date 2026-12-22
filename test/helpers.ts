@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { fetchHandler, makeServices, type Services } from "@codeloops/server"
+import { fetchHandler, type Logger, makeServices, type Services } from "@codeloops/server"
 
 export const ROOT = join(import.meta.dir, "..")
 export const CLI = join(ROOT, "packages", "cli", "src", "main.ts")
@@ -22,10 +22,12 @@ export interface TestServer {
 }
 
 /** A real HTTP server on a random port with an isolated data directory. */
-export const startServer = async (options: { readonly signup?: "open" | "invite" } = {}): Promise<TestServer> => {
+export const startServer = async (
+  options: { readonly signup?: "open" | "invite"; readonly logger?: Logger } = {},
+): Promise<TestServer> => {
   const dataDir = await tempDir()
   const services = makeServices(dataDir, options)
-  const { handler, dispose } = fetchHandler(services, { quiet: true })
+  const { handler, dispose } = fetchHandler(services)
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => handler(request) })
   const url = `http://127.0.0.1:${server.port}`
   const call: TestServer["call"] = async (method, path, options = {}) => {

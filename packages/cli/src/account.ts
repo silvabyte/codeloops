@@ -7,19 +7,10 @@
  * agent its own API key, saves the connection as a profile, and prints the
  * agent instructions.
  */
-import { type CodeLoopsClient, CodeLoopsError, createCodeLoopsClient, type IssuedToken } from "@codeloops/client"
+import { CodeLoopsError, type IssuedToken } from "@codeloops/client"
 
-import { type Context, connect, type Io, need, print, UsageError } from "./cli-kit.ts"
-import {
-  DEFAULT_URL,
-  type Profile,
-  pick,
-  readConfig,
-  removeProfile,
-  resolveClient,
-  saveProfile,
-  writeConfig,
-} from "./config.ts"
+import { type Context, clientFor, connect, need, print, resolveTraced, UsageError } from "./cli-kit.ts"
+import { DEFAULT_URL, type Profile, pick, readConfig, removeProfile, saveProfile, writeConfig } from "./config.ts"
 
 /** Agent instructions. Filled in with the connection when one is known. */
 export const agentPrompt = (who: { tenant?: string; user?: string; agent?: string } = {}): string => {
@@ -48,13 +39,10 @@ ${pinned}
 `
 }
 
-const clientFor = (url: string, token?: string): CodeLoopsClient =>
-  createCodeLoopsClient({ baseUrl: url, ...(token === undefined ? {} : { token }) })
-
 /** True when the key still authenticates against url. Other failures propagate. */
-const works = async (url: string, token: string): Promise<boolean> => {
+const works = async (ctx: Context, url: string, token: string): Promise<boolean> => {
   try {
-    await clientFor(url, token).me()
+    await clientFor(ctx, url, token).me()
     return true
   } catch (error) {
     if (error instanceof CodeLoopsError && error.status === 401) {
@@ -81,7 +69,19 @@ interface Target {
   readonly saved: Profile | undefined
 }
 
-const target = async ({ io, flags }: Context, verb: string): Promise<Target> => {
+const target = async (ctx: Context, verb: string): Promise<Target> => {
+  const t = await resolveTarget(ctx, verb)
+  ctx.trace.note(`${verb}.target`, {
+    url: t.url,
+    tenant: t.tenant,
+    user: t.user,
+    agent: t.agent,
+    savedLogin: t.saved !== undefined,
+  })
+  return t
+}
+
+const resolveTarget = async ({ io, flags }: Context, verb: string): Promise<Target> => {
   const config = await readConfig(io.env)
   const tenant = need(pick(flags.tenant, io.env.CODELOOPS_TENANT), `${verb} needs --tenant`)
   const existing = config.profiles?.[tenant]
@@ -95,9 +95,9 @@ const joinHelp = (t: Target): string =>
   `To join it, ask an admin of ${t.tenant} to run \`codeloops invite --for ${t.user}\`, then rerun with --invite CODE. ` +
   `If you already have an account, rerun with --password (or CODELOOPS_PASSWORD).`
 
-const signupFor = async (t: Target, password?: string, invite?: string): Promise<IssuedToken> => {
+const signupFor = async (ctx: Context, t: Target, password?: string, invite?: string): Promise<IssuedToken> => {
   try {
-    return await clientFor(t.url).signup({
+    return await clientFor(ctx, t.url).signup({
       tenant: t.tenant,
       user: t.user,
       ...(password === undefined ? {} : { password }),
@@ -111,8 +111,8 @@ const signupFor = async (t: Target, password?: string, invite?: string): Promise
   }
 }
 
-const loginFor = async (t: Target, password: string): Promise<IssuedToken> =>
-  clientFor(t.url).login({ tenant: t.tenant, user: t.user, password })
+const loginFor = async (ctx: Context, t: Target, password: string): Promise<IssuedToken> =>
+  clientFor(ctx, t.url).login({ tenant: t.tenant, user: t.user, password })
 
 /**
  * The user's own key for the target, trying in order: --token, the saved
@@ -122,36 +122,37 @@ const loginFor = async (t: Target, password: string): Promise<IssuedToken> =>
 const userKey = async (ctx: Context, t: Target): Promise<{ token: string; via: string }> => {
   const { flags } = ctx
   if (flags.token !== undefined) {
-    const me = await clientFor(t.url, flags.token).me()
+    const me = await clientFor(ctx, t.url, flags.token).me()
     if (me.tenant !== t.tenant || me.user !== t.user) {
       throw new Error(`that API key belongs to ${me.user} in tenant ${me.tenant}, not ${t.user} in ${t.tenant}`)
     }
     return { token: flags.token, via: "API key" }
   }
-  if (t.saved !== undefined && (await works(t.url, t.saved.token))) {
+  if (t.saved !== undefined && (await works(ctx, t.url, t.saved.token))) {
     return { token: t.saved.token, via: "saved login" }
   }
   const password = await passwordFrom(ctx)
   if (flags.invite !== undefined) {
-    return { token: (await signupFor(t, password, flags.invite)).token, via: "invite" }
+    return { token: (await signupFor(ctx, t, password, flags.invite)).token, via: "invite" }
   }
-  const open = (await clientFor(t.url).health()).signup === "open"
+  const open = (await clientFor(ctx, t.url).health()).signup === "open"
+  ctx.trace.note("connect.server", { signup: open ? "open" : "invite", passwordSet: password !== undefined })
   if (password !== undefined) {
     try {
-      return { token: (await loginFor(t, password)).token, via: "password" }
+      return { token: (await loginFor(ctx, t, password)).token, via: "password" }
     } catch (error) {
       // On an open server a failed login may just mean "new here": try creating the tenant.
       if (!(open && error instanceof CodeLoopsError && error.status === 401)) {
         throw error
       }
-      const created = await signupFor(t, password).catch(() => {
+      const created = await signupFor(ctx, t, password).catch(() => {
         throw error
       })
       return { token: created.token, via: "signup" }
     }
   }
   if (open) {
-    return { token: (await signupFor(t)).token, via: "signup" }
+    return { token: (await signupFor(ctx, t)).token, via: "signup" }
   }
   throw new Error(`${t.url} is invite-only and you have no saved login for ${t.tenant}. ${joinHelp(t)}`)
 }
@@ -163,13 +164,14 @@ const userKey = async (ctx: Context, t: Target): Promise<{ token: string; via: s
 const finish = async (ctx: Context, t: Target, base: { token: string; via: string }): Promise<void> => {
   const { io, flags } = ctx
   const agents: Record<string, string> = { ...(t.saved?.token === base.token ? t.saved.agents : {}) }
+  ctx.trace.note("connect.userKey", { via: base.via })
   let active = base.token
   if (t.agent !== undefined) {
     const kept = agents[t.agent]
+    const reuse = kept !== undefined && (await works(ctx, t.url, kept))
     active =
-      kept !== undefined && (await works(t.url, kept))
-        ? kept
-        : (await clientFor(t.url, base.token).createKey({ agent: t.agent })).token
+      reuse && kept !== undefined ? kept : (await clientFor(ctx, t.url, base.token).createKey({ agent: t.agent })).token
+    ctx.trace.note("connect.agentKey", { agent: t.agent, action: reuse ? "reused" : "issued" })
     agents[t.agent] = active
   }
   const config = await saveProfile(io.env, {
@@ -179,7 +181,8 @@ const finish = async (ctx: Context, t: Target, base: { token: string; via: strin
     token: base.token,
     ...(Object.keys(agents).length === 0 ? {} : { agents }),
   })
-  const me = await clientFor(t.url, active).me()
+  const me = await clientFor(ctx, t.url, active).me()
+  ctx.trace.note("connect.done", { tenant: me.tenant, user: me.user, role: me.role, agent: me.agent, keyId: me.keyId })
   if (flags.json) {
     print(io, { ...me, url: t.url, via: base.via, config })
     return
@@ -192,17 +195,17 @@ const finish = async (ctx: Context, t: Target, base: { token: string; via: strin
 }
 
 /** Revoke every key a profile holds, best effort, using each key on itself. */
-const revokeAll = async (io: Io, profile: Profile): Promise<void> => {
+const revokeAll = async (ctx: Context, profile: Profile): Promise<void> => {
   for (const token of new Set([...Object.values(profile.agents ?? {}), profile.token])) {
     try {
-      const client = clientFor(profile.url, token)
+      const client = clientFor(ctx, profile.url, token)
       const { keyId } = await client.me()
       if (keyId !== undefined) {
         await client.revokeKey(keyId)
       }
     } catch (error) {
       if (!(error instanceof CodeLoopsError && error.status === 401)) {
-        io.err(`could not revoke a key: ${error instanceof Error ? error.message : String(error)}\n`)
+        ctx.io.err(`could not revoke a key: ${error instanceof Error ? error.message : String(error)}\n`)
       }
     }
   }
@@ -216,7 +219,7 @@ export const accountCommands: Record<string, (ctx: Context) => Promise<void>> = 
 
   async signup(ctx) {
     const t = await target(ctx, "signup")
-    const issued = await signupFor(t, await passwordFrom(ctx), ctx.flags.invite)
+    const issued = await signupFor(ctx, t, await passwordFrom(ctx), ctx.flags.invite)
     await finish(ctx, { ...t, saved: undefined }, { token: issued.token, via: "signup" })
   },
 
@@ -224,7 +227,7 @@ export const accountCommands: Record<string, (ctx: Context) => Promise<void>> = 
     const { io, flags } = ctx
     if (flags.token !== undefined) {
       const url = pick(flags.url, io.env.CODELOOPS_URL) ?? DEFAULT_URL
-      const me = await clientFor(url, flags.token).me()
+      const me = await clientFor(ctx, url, flags.token).me()
       const agent = pick(flags.agent, io.env.CODELOOPS_AGENT)
       const t = { url, tenant: me.tenant, user: me.user, agent, saved: undefined }
       await finish(ctx, t, { token: flags.token, via: "API key" })
@@ -232,7 +235,7 @@ export const accountCommands: Record<string, (ctx: Context) => Promise<void>> = 
     }
     const t = await target(ctx, "login")
     const password = need(await passwordFrom(ctx), "login needs --password, --password -, or CODELOOPS_PASSWORD")
-    await finish(ctx, { ...t, saved: undefined }, { token: (await loginFor(t, password)).token, via: "password" })
+    await finish(ctx, { ...t, saved: undefined }, { token: (await loginFor(ctx, t, password)).token, via: "password" })
   },
 
   async use({ io, args }) {
@@ -247,11 +250,11 @@ export const accountCommands: Record<string, (ctx: Context) => Promise<void>> = 
 
   async logout(ctx) {
     const { io } = ctx
-    const { profile } = await resolveClient(io.env, ctx.flags)
+    const { profile } = await resolveTraced(ctx)
     if (profile === undefined) {
       throw new Error("no saved connection to log out of")
     }
-    await revokeAll(io, profile)
+    await revokeAll(ctx, profile)
     await removeProfile(io.env, profile.tenant)
     io.err(`logged out of ${profile.tenant}; its API keys are revoked\n`)
   },
@@ -307,8 +310,9 @@ export const accountCommands: Record<string, (ctx: Context) => Promise<void>> = 
     io.out(`${invitePrompt(url, invite.tenant, invite.user, invite.code)}\n`)
   },
 
-  async prompt({ io, flags }) {
-    const { profile } = await resolveClient(io.env, flags).catch(() => ({ profile: undefined }))
+  async prompt(ctx) {
+    const { io, flags } = ctx
+    const { profile } = await resolveTraced(ctx).catch(() => ({ profile: undefined }))
     // Only an explicit --agent: this text is often appended to a file every agent reads.
     const agent = flags.agent
     io.out(

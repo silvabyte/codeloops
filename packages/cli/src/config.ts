@@ -84,6 +84,8 @@ export interface ResolvedClient {
   readonly token: string | undefined
   readonly agent: string | undefined
   readonly profile: Profile | undefined
+  /** Where the API key came from, for diagnostics. Never the key itself. */
+  readonly keySource: "flag or CODELOOPS_TOKEN" | "profile agent key" | "profile user key" | "legacy config" | "none"
 }
 
 /**
@@ -111,17 +113,28 @@ export const resolveClient = async (
     const url = explicitUrl ?? profile.url
     const own = url === profile.url
     const agentKey = agent === undefined ? undefined : profile.agents?.[agent]
+    const token = explicitToken ?? (own ? pick(agentKey, profile.token) : undefined)
     return {
       url,
-      token: explicitToken ?? (own ? pick(agentKey, profile.token) : undefined),
+      token,
       agent,
       profile,
+      keySource:
+        explicitToken !== undefined
+          ? "flag or CODELOOPS_TOKEN"
+          : token === undefined
+            ? "none"
+            : pick(agentKey) !== undefined
+              ? "profile agent key"
+              : "profile user key",
     }
   }
+  const token = pick(explicitToken, file.token)
   return {
     url: pick(explicitUrl, file.url) ?? DEFAULT_URL,
-    token: pick(explicitToken, file.token),
+    token,
     agent,
     profile: undefined,
+    keySource: explicitToken !== undefined ? "flag or CODELOOPS_TOKEN" : token === undefined ? "none" : "legacy config",
   }
 }

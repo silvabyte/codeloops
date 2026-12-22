@@ -1,7 +1,9 @@
 import { parseArgs } from "node:util"
-import { createCodeLoopsClient } from "@codeloops/client"
+import { type CodeLoopsClient, createCodeLoopsClient } from "@codeloops/client"
+import { fingerprint } from "@codeloops/server"
 
-import { type Env, resolveClient } from "./config.ts"
+import { configPath, type Env, type ResolvedClient, resolveClient } from "./config.ts"
+import type { Tracer } from "./trace.ts"
 
 export interface Io {
   readonly env: Env
@@ -49,6 +51,7 @@ export const options = {
   for: { type: "string" },
   ttl: { type: "string" },
   signup: { type: "string" },
+  debug: { type: "boolean" },
   help: { type: "boolean", short: "h" },
 } as const
 
@@ -79,17 +82,35 @@ export interface Context {
   readonly io: Io
   readonly flags: Flags
   readonly args: string[]
+  /** This run's trace: request ids, debug output, and the CLI log file. */
+  readonly trace: Tracer
+}
+
+/** A client whose HTTP calls are traced. */
+export const clientFor = (ctx: Pick<Context, "trace">, url: string, token?: string): CodeLoopsClient =>
+  createCodeLoopsClient({ baseUrl: url, fetch: ctx.trace.fetch, ...(token === undefined ? {} : { token }) })
+
+/** Resolve the connection and record how it was resolved (never the key). */
+export const resolveTraced = async ({ io, flags, trace }: Context): Promise<ResolvedClient> => {
+  const resolved = await resolveClient(io.env, flags)
+  trace.note("config", {
+    config: configPath(io.env),
+    url: resolved.url,
+    tenant: resolved.profile?.tenant,
+    user: resolved.profile?.user,
+    agent: resolved.agent,
+    keySource: resolved.keySource,
+    keyfp: resolved.token === undefined ? undefined : fingerprint(resolved.token),
+  })
+  return resolved
 }
 
 export const print = (io: Io, value: unknown) => io.out(`${JSON.stringify(value, null, 2)}\n`)
 
 /** A client for the selected connection, plus the acting agent. */
-export const connect = async ({ io, flags }: Context) => {
-  const resolved = await resolveClient(io.env, flags)
-  const client = createCodeLoopsClient({
-    baseUrl: resolved.url,
-    ...(resolved.token === undefined ? {} : { token: resolved.token }),
-  })
+export const connect = async (ctx: Context) => {
+  const resolved = await resolveTraced(ctx)
+  const client = clientFor(ctx, resolved.url, resolved.token)
   /** The acting agent: --agent, CODELOOPS_AGENT, config, then the token's agent label. */
   const agent = async (): Promise<string> => {
     if (resolved.agent !== undefined) {

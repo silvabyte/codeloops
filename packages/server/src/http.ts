@@ -19,7 +19,9 @@ import * as Redacted from "effect/Redacted"
 
 import type { Directory } from "./directory.ts"
 import type { Jq } from "./jq.ts"
+import { type Fields, fingerprint, type Logger, scrub } from "./log.ts"
 import type { SessionStore } from "./sessions.ts"
+import { annotate } from "./trace.ts"
 
 export interface Services {
   readonly directory: Directory
@@ -27,6 +29,8 @@ export interface Services {
   readonly jq: Jq
   /** Who may sign up without an operator. See SignupMode in packages/api. */
   readonly signup: SignupMode
+  /** Structured server logs. See log.ts. */
+  readonly logger: Logger
 }
 
 type DomainError = NotFound | Forbidden | Conflict | InvalidQuery | Unauthorized | RateLimited
@@ -51,9 +55,44 @@ const lift = <A>(task: () => Promise<A>): Effect.Effect<A, DomainError> =>
       if (result.ok) {
         return Effect.succeed(result.value)
       }
-      return isDomainError(result.error) ? Effect.fail(result.error) : Effect.die(result.error)
+      if (isDomainError(result.error)) {
+        return Effect.fail(result.error)
+      }
+      const error = result.error
+      return Effect.andThen(
+        annotate({
+          defect: scrub(error instanceof Error ? error.message : String(error)),
+          stack: error instanceof Error ? error.stack : undefined,
+        }),
+        Effect.die(error),
+      )
     },
   )
+
+/** Record what a request did on its log line: an operation name (op=) plus safe fields. */
+const event =
+  (name: string, fields: Fields = {}) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    Effect.andThen(annotate({ op: name, ...fields }), effect)
+
+/** Add fields derived from a successful result. */
+const noting =
+  <A>(fields: (value: A) => Fields) =>
+  <E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    Effect.tap(effect, (value) => annotate(fields(value)))
+
+const issued = (token: { tenant: string; user: string; role: string; keyId: string; agent?: string }): Fields => ({
+  tenant: token.tenant,
+  user: token.user,
+  role: token.role,
+  keyId: token.keyId,
+  agent: token.agent,
+})
+
+const sessionFields = (session: { id: string; entryCount: number }): Fields => ({
+  session: session.id,
+  entries: session.entryCount,
+})
 
 // biome-ignore lint/suspicious/noExplicitAny: constructor parameter lists vary per error class.
 type ErrorClass = abstract new (...args: any) => DomainError
@@ -75,10 +114,20 @@ const authenticationLayer = ({ directory }: Services) =>
     Authentication.of({
       bearer: (httpEffect, { credential }) =>
         Effect.gen(function* () {
-          const caller = yield* Effect.promise(() => directory.authenticate(Redacted.value(credential)))
+          const secret = Redacted.value(credential)
+          const caller = yield* Effect.promise(() => directory.authenticate(secret))
           if (caller === undefined) {
+            // The fingerprint matches `codeloops doctor` output; the key itself is never logged.
+            yield* annotate({ auth: "rejected", keyfp: secret === "" ? "none" : fingerprint(secret) })
             return yield* new Unauthorized({ message: "missing, unknown, or revoked API key" })
           }
+          yield* annotate({
+            tenant: caller.tenant,
+            user: caller.user,
+            role: caller.role,
+            agent: caller.agent,
+            keyId: caller.keyId,
+          })
           return yield* Effect.provideService(httpEffect, CurrentPrincipal, caller)
         }),
     }),
@@ -92,10 +141,25 @@ const systemHandlers = ({ signup }: Services) =>
 const authHandlers = ({ directory, signup }: Services) =>
   HttpApiBuilder.group(CodeLoopsApi, "auth", (handlers) =>
     handlers
-      .handle("signup", ({ payload }) => lift(() => directory.signup(signup, payload)).pipe(only(Forbidden, Conflict)))
+      .handle("signup", ({ payload }) =>
+        lift(() => directory.signup(signup, payload)).pipe(
+          only(Forbidden, Conflict),
+          noting((token) => issued(token)),
+          event("auth.signup", {
+            tenant: payload.tenant,
+            user: payload.user,
+            agent: payload.agent,
+            mode: signup,
+            via: payload.invite === undefined ? "open" : "invite",
+            passwordSet: payload.password !== undefined,
+          }),
+        ),
+      )
       .handle("login", ({ payload }) =>
         lift(() => directory.login(payload.tenant, payload.user, payload.password, payload.agent)).pipe(
           only(Unauthorized, RateLimited),
+          noting((token) => issued(token)),
+          event("auth.login", { tenant: payload.tenant, user: payload.user, agent: payload.agent }),
         ),
       ),
   )
@@ -108,22 +172,34 @@ const accountHandlers = ({ directory }: Services) =>
           lift(() => directory.listKeys(principal)).pipe(
             Effect.map((keys) => ({ keys })),
             Effect.orDie,
+            noting(({ keys }) => ({ count: keys.length })),
+            event("account.keys"),
           ),
         ),
       )
       .handle("createKey", ({ payload }) =>
         Effect.flatMap(currentPrincipal, (principal) =>
-          lift(() => directory.issueToken(principal.tenant, principal.user, payload.agent)).pipe(Effect.orDie),
+          lift(() => directory.issueToken(principal.tenant, principal.user, payload.agent)).pipe(
+            Effect.orDie,
+            noting((key) => ({ newKeyId: key.keyId, newKeyAgent: key.agent })),
+            event("account.createKey"),
+          ),
         ),
       )
       .handle("revokeKey", ({ params }) =>
         Effect.flatMap(currentPrincipal, (principal) =>
-          lift(() => directory.revokeKey(principal, params.id)).pipe(only(NotFound)),
+          lift(() => directory.revokeKey(principal, params.id)).pipe(
+            only(NotFound),
+            event("account.revokeKey", { revokedKeyId: params.id }),
+          ),
         ),
       )
       .handle("setPassword", ({ payload }) =>
         Effect.flatMap(currentPrincipal, (principal) =>
-          lift(() => directory.setPassword(principal.tenant, principal.user, payload.password)).pipe(Effect.orDie),
+          lift(() => directory.setPassword(principal.tenant, principal.user, payload.password)).pipe(
+            Effect.orDie,
+            event("account.setPassword"),
+          ),
         ),
       ),
   )
@@ -131,10 +207,14 @@ const accountHandlers = ({ directory }: Services) =>
 const sessionHandlers = ({ sessions, jq }: Services) =>
   HttpApiBuilder.group(CodeLoopsApi, "sessions", (handlers) =>
     handlers
-      .handle("me", () => currentPrincipal)
+      .handle("me", () => currentPrincipal.pipe(event("account.me")))
       .handle("create", ({ payload }) =>
         Effect.flatMap(currentPrincipal, (principal) =>
-          lift(() => sessions.create(principal, payload)).pipe(Effect.orDie),
+          lift(() => sessions.create(principal, payload)).pipe(
+            Effect.orDie,
+            noting((session) => sessionFields(session)),
+            event("session.create", { project: payload.project, actor: payload.agent }),
+          ),
         ),
       )
       .handle("list", ({ query }) =>
@@ -142,49 +222,87 @@ const sessionHandlers = ({ sessions, jq }: Services) =>
           lift(() => sessions.list(principal, query)).pipe(
             Effect.map((list) => ({ sessions: list })),
             Effect.orDie,
+            noting(({ sessions: list }) => ({ count: list.length })),
+            event("session.list", { project: query.project, from: query.agent }),
           ),
         ),
       )
       .handle("get", ({ params }) =>
         Effect.flatMap(currentPrincipal, (principal) =>
-          lift(() => sessions.get(principal, params.id)).pipe(only(NotFound)),
+          lift(() => sessions.get(principal, params.id)).pipe(
+            only(NotFound),
+            event("session.get", { session: params.id }),
+          ),
         ),
       )
       .handle("update", ({ params, payload }) =>
         Effect.flatMap(currentPrincipal, (principal) =>
-          lift(() => sessions.update(principal, params.id, payload)).pipe(only(NotFound, Forbidden)),
+          lift(() => sessions.update(principal, params.id, payload)).pipe(
+            only(NotFound, Forbidden),
+            event("session.update", { session: params.id, status: payload.status, visibility: payload.visibility }),
+          ),
         ),
       )
       .handle("append", ({ params, payload }) =>
         Effect.flatMap(currentPrincipal, (principal) =>
           lift(() => sessions.append(principal, params.id, payload.agent, payload.entries)).pipe(
             only(NotFound, Forbidden),
+            noting((result) => ({ entries: result.session.entryCount })),
+            event("session.append", { session: params.id, actor: payload.agent, added: payload.entries.length }),
           ),
         ),
       )
       .handle("entries", ({ params, query }) =>
         Effect.flatMap(currentPrincipal, (principal) =>
-          lift(() => sessions.entries(principal, params.id, query)).pipe(only(NotFound)),
+          lift(() => sessions.entries(principal, params.id, query)).pipe(
+            only(NotFound),
+            noting((page) => ({ returned: page.entries.length })),
+            event("session.entries", { session: params.id }),
+          ),
         ),
       )
       .handle("ndjson", ({ params }) =>
         Effect.flatMap(currentPrincipal, (principal) =>
-          lift(() => sessions.rawLog(principal, params.id)).pipe(only(NotFound)),
+          lift(() => sessions.rawLog(principal, params.id)).pipe(
+            only(NotFound),
+            event("session.export", { session: params.id }),
+          ),
         ),
       )
       .handle("handoff", ({ params, payload }) =>
         Effect.flatMap(currentPrincipal, (principal) =>
-          lift(() => sessions.handoff(principal, params.id, payload)).pipe(only(NotFound, Forbidden)),
+          lift(() => sessions.handoff(principal, params.id, payload)).pipe(
+            only(NotFound, Forbidden),
+            event("session.handoff", { session: params.id, actor: payload.agent, to: payload.to ?? "any" }),
+          ),
         ),
       )
       .handle("pickup", ({ params, payload }) =>
         Effect.flatMap(currentPrincipal, (principal) =>
-          lift(() => sessions.pickup(principal, params.id, payload)).pipe(only(NotFound, Forbidden)),
+          lift(() => sessions.pickup(principal, params.id, payload)).pipe(
+            only(NotFound, Forbidden),
+            noting((pickup) => ({ entries: pickup.session.entryCount, handoffFrom: pickup.session.handoff?.from })),
+            event("session.pickup", { session: params.id, actor: payload.agent }),
+          ),
         ),
       )
       .handle("findAndPickup", ({ payload }) =>
         Effect.flatMap(currentPrincipal, (principal) =>
-          lift(() => sessions.findAndPickup(principal, payload)).pipe(only(NotFound)),
+          lift(() => sessions.findAndPickup(principal, payload)).pipe(
+            only(NotFound),
+            noting((pickup) => ({
+              session: pickup.session.id,
+              entries: pickup.session.entryCount,
+              candidates: pickup.candidates.length,
+              handoffFrom: pickup.session.handoff?.from,
+            })),
+            event("session.findAndPickup", {
+              actor: payload.agent,
+              hasQuery: payload.query !== undefined,
+              project: payload.project,
+              from: payload.from,
+            }),
+          ),
         ),
       )
       .handle("query", ({ payload }) =>
@@ -192,7 +310,11 @@ const sessionHandlers = ({ sessions, jq }: Services) =>
           lift(async () => {
             const records = await sessions.records(principal, payload.scope, payload.sessions)
             return { results: await jq.run(payload.filter, records, payload.slurp ?? false) }
-          }).pipe(only(InvalidQuery, NotFound)),
+          }).pipe(
+            only(InvalidQuery, NotFound),
+            noting(({ results }) => ({ results: results.length })),
+            event("session.query", { scope: payload.scope, sessions: payload.sessions?.length, slurp: payload.slurp }),
+          ),
         ),
       ),
   )
@@ -211,6 +333,7 @@ const userHandlers = ({ directory }: Services) =>
           lift(() => directory.listUsers(principal.tenant)).pipe(
             Effect.map((users) => ({ users })),
             Effect.orDie,
+            event("users.list"),
           ),
         ),
       )
@@ -218,12 +341,20 @@ const userHandlers = ({ directory }: Services) =>
         Effect.flatMap(adminOnly, (principal) =>
           lift(() =>
             directory.createUser(principal.tenant, payload.user, payload.role ?? "member", payload.agent),
-          ).pipe(only(Conflict)),
+          ).pipe(
+            only(Conflict),
+            noting((key) => ({ newKeyId: key.keyId })),
+            event("users.create", { newUser: payload.user, newRole: payload.role ?? "member" }),
+          ),
         ),
       )
       .handle("invite", ({ payload }) =>
         Effect.flatMap(adminOnly, (principal) =>
-          lift(() => directory.createInvite(principal.tenant, principal.user, payload)).pipe(Effect.orDie),
+          lift(() => directory.createInvite(principal.tenant, principal.user, payload)).pipe(
+            Effect.orDie,
+            noting((invite) => ({ inviteExpiresAt: invite.expiresAt })),
+            event("users.invite", { forUser: payload.user, newRole: payload.role ?? "member" }),
+          ),
         ),
       ),
   )

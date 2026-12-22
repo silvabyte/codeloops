@@ -1,23 +1,26 @@
-import type { SignupMode } from "@codeloops/api"
-import * as BunHttpServer from "@effect/platform-bun/BunHttpServer"
-import * as Effect from "effect/Effect"
+import { type SignupMode, VERSION } from "@codeloops/api"
 import { HttpRouter } from "effect/http"
-import * as Layer from "effect/Layer"
-import * as Logger from "effect/Logger"
+
 import { Directory } from "./directory.ts"
 import { routes, type Services } from "./http.ts"
 import { Jq } from "./jq.ts"
 import { Layout } from "./layout.ts"
+import { type Logger, silentLogger } from "./log.ts"
 import { SessionStore } from "./sessions.ts"
+import { traced } from "./trace.ts"
 
 /** signup defaults to invite: a private server where only invited users join. */
-export const makeServices = (dataDir: string, options: { readonly signup?: SignupMode } = {}): Services => {
+export const makeServices = (
+  dataDir: string,
+  options: { readonly signup?: SignupMode; readonly logger?: Logger } = {},
+): Services => {
   const layout = new Layout(dataDir)
   return {
     directory: new Directory(layout),
     sessions: new SessionStore(layout),
     jq: new Jq(),
     signup: options.signup ?? "invite",
+    logger: options.logger ?? silentLogger,
   }
 }
 
@@ -26,25 +29,49 @@ export interface ServeOptions {
   readonly hostname: string
   readonly port: number
   readonly signup?: SignupMode
+  /** Defaults to silent. The CLI passes loggerFromEnv(process.env). */
+  readonly logger?: Logger
 }
-
-/** Serve until interrupted. Logs go to stderr so stdout stays clean. */
-export const serve = (options: ServeOptions) =>
-  Effect.gen(function* () {
-    const services = makeServices(options.dataDir, options.signup === undefined ? {} : { signup: options.signup })
-    yield* Effect.logInfo(
-      `codeloops listening on http://${options.hostname}:${options.port} (data ${options.dataDir}, signup ${services.signup}, docs /docs)`,
-    )
-    return yield* Layer.launch(
-      HttpRouter.serve(routes(services)).pipe(
-        Layer.provide(BunHttpServer.layer({ hostname: options.hostname, port: options.port })),
-      ),
-    )
-  }).pipe(Effect.provideService(Logger.LogToStderr, true))
 
 /**
  * A web-standard fetch handler, for tests or embedding in another Bun server.
- * Call dispose when done.
+ * Every request gets an x-request-id and, when services.logger is enabled,
+ * one structured log line. Call dispose when done.
  */
-export const fetchHandler = (services: Services, options: { readonly quiet?: boolean } = {}) =>
-  HttpRouter.toWebHandler(routes(services), { disableLogger: options.quiet ?? false })
+export const fetchHandler = (services: Services) => {
+  const { handler, dispose } = HttpRouter.toWebHandler(routes(services), { disableLogger: true })
+  return { handler: traced(handler, services.logger), dispose }
+}
+
+/** Serve until SIGINT or SIGTERM. Logs go to stderr so stdout stays clean. */
+export const serve = async (options: ServeOptions): Promise<void> => {
+  const logger = options.logger ?? silentLogger
+  const services = makeServices(options.dataDir, {
+    ...(options.signup === undefined ? {} : { signup: options.signup }),
+    logger,
+  })
+  const { handler, dispose } = fetchHandler(services)
+  const server = Bun.serve({
+    hostname: options.hostname,
+    port: options.port,
+    fetch: (request, bun) => handler(request, bun.requestIP(request)?.address),
+  })
+  logger.info("server.start", {
+    url: `http://${options.hostname}:${server.port}`,
+    version: VERSION,
+    data: options.dataDir,
+    signup: services.signup,
+    logLevel: logger.level,
+    docs: "/docs",
+  })
+  await new Promise<void>((resolve) => {
+    const stop = (signal: string) => {
+      logger.info("server.stop", { signal })
+      resolve()
+    }
+    process.once("SIGINT", () => stop("SIGINT"))
+    process.once("SIGTERM", () => stop("SIGTERM"))
+  })
+  await server.stop()
+  await dispose()
+}
