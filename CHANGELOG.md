@@ -22,6 +22,10 @@ Bun + Effect. The Rust capture service is replaced; see `main` history for it.
   timing) and by the CLI in `~/.local/state/codeloops/cli.log`. `--debug`,
   `codeloops doctor`, and `CODELOOPS_LOG_LEVEL`/`CODELOOPS_LOG_FORMAT`. Secrets
   are never logged. See `docs/DEBUGGING.md`.
+- Rate limits: per-client token buckets on signup, login, account writes, bad
+  API keys, and all requests, plus a server-wide cap on new accounts. 429
+  `RateLimited` with `Retry-After`. Client IP comes from `cf-connecting-ip` only
+  when relayed by a loopback proxy. `CODELOOPS_RATE_LIMIT=off` disables them.
 - Landing page in `packages/web`: a scroll-driven story from the copy-paste
   problem to a cross-agent handoff. Static build, deployable to any host.
 

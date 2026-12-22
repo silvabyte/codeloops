@@ -6,13 +6,21 @@ import { routes, type Services } from "./http.ts"
 import { Jq } from "./jq.ts"
 import { Layout } from "./layout.ts"
 import { type Logger, silentLogger } from "./log.ts"
+import { type LimitOverrides, RateLimiter, rateLimited } from "./ratelimit.ts"
 import { SessionStore } from "./sessions.ts"
 import { traced } from "./trace.ts"
 
-/** signup defaults to invite: a private server where only invited users join. */
+/**
+ * signup defaults to invite: a private server where only invited users join.
+ * Rate limits are on by default; pass overrides, or false to turn them off.
+ */
 export const makeServices = (
   dataDir: string,
-  options: { readonly signup?: SignupMode; readonly logger?: Logger } = {},
+  options: {
+    readonly signup?: SignupMode
+    readonly logger?: Logger
+    readonly rateLimit?: LimitOverrides | false
+  } = {},
 ): Services => {
   const layout = new Layout(dataDir)
   return {
@@ -21,6 +29,7 @@ export const makeServices = (
     jq: new Jq(),
     signup: options.signup ?? "invite",
     logger: options.logger ?? silentLogger,
+    limiter: options.rateLimit === false ? undefined : new RateLimiter({ limits: options.rateLimit ?? {} }),
   }
 }
 
@@ -31,16 +40,21 @@ export interface ServeOptions {
   readonly signup?: SignupMode
   /** Defaults to silent. The CLI passes loggerFromEnv(process.env). */
   readonly logger?: Logger
+  /** Rate limit overrides, or false to turn limits off. See ratelimit.ts. */
+  readonly rateLimit?: LimitOverrides | false
 }
 
 /**
  * A web-standard fetch handler, for tests or embedding in another Bun server.
  * Every request gets an x-request-id and, when services.logger is enabled,
- * one structured log line. Call dispose when done.
+ * one structured log line. Pass the socket peer address as the second
+ * argument so rate limits key on the real client. Call dispose when done.
  */
 export const fetchHandler = (services: Services) => {
   const { handler, dispose } = HttpRouter.toWebHandler(routes(services), { disableLogger: true })
-  return { handler: traced(handler, services.logger), dispose }
+  const inner = (request: Request) => handler(request)
+  const limited = services.limiter === undefined ? inner : rateLimited(inner, services.limiter)
+  return { handler: traced(limited, services.logger), dispose }
 }
 
 /** Serve until SIGINT or SIGTERM. Logs go to stderr so stdout stays clean. */
@@ -48,6 +62,7 @@ export const serve = async (options: ServeOptions): Promise<void> => {
   const logger = options.logger ?? silentLogger
   const services = makeServices(options.dataDir, {
     ...(options.signup === undefined ? {} : { signup: options.signup }),
+    ...(options.rateLimit === undefined ? {} : { rateLimit: options.rateLimit }),
     logger,
   })
   const { handler, dispose } = fetchHandler(services)
@@ -61,6 +76,7 @@ export const serve = async (options: ServeOptions): Promise<void> => {
     version: VERSION,
     data: options.dataDir,
     signup: services.signup,
+    rateLimit: services.limiter === undefined ? "off" : "on",
     logLevel: logger.level,
     docs: "/docs",
   })

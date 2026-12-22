@@ -38,6 +38,7 @@ bun run web:dev      # landing page dev server; see packages/web/README.md
 | `packages/server/src/http.ts` | Effect handlers and auth middleware. |
 | `packages/server/src/log.ts` | Structured server logs and secret redaction. |
 | `packages/server/src/trace.ts` | Request ids and the one-line-per-request log. |
+| `packages/server/src/ratelimit.ts` | Per-client token buckets, trusted client IP, 429 responses. |
 | `packages/cli/src/commands.ts` | CLI dispatch, session, init, serve, and admin commands. |
 | `packages/cli/src/account.ts` | `connect`, signup, login, keys, invites, the agent prompt. |
 | `packages/cli/src/config.ts` | Client config: per-tenant profiles and resolution order. |
@@ -54,6 +55,7 @@ bun run web:dev      # landing page dev server; see packages/web/README.md
 | `packages/server/test/api.test.ts` | REST behavior, validation, no delete routes. |
 | `packages/server/test/tenancy.test.ts` | Tenant and user isolation, roles, key revocation. |
 | `packages/server/test/auth.test.ts` | Signup modes, invites, login, rate limit, API keys, isolation of self-service tenants. |
+| `packages/server/test/ratelimit.test.ts` | Signup squatting, key guessing, spoofed forwarding headers, bounded memory. |
 | `packages/server/test/query.test.ts` | jq scopes, errors, sandbox, timeout. |
 | `test/openapi.test.ts` | Spec contents and spec/client drift. |
 | `packages/client/test/client.test.ts` | Generated client against a live server. |
