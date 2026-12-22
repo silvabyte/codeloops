@@ -41,6 +41,11 @@ directory to `packages/web/dist`.
 | `src/styles.css` | Visual design. Without JavaScript the story falls back to a stacked page. |
 | `src/build.ts`, `src/preview.ts` | Static build and a local server for the build. |
 | `test/site.test.ts` | Motion math, story timing, copy rules, and a real build. |
+| `brand/` | Brand masters (`png/` and `svg/`): banner, icon, and logo. Source files only; the build does not ship them. |
 
 To change the story, edit the copy in `index.html` and the timings in
 `src/story.ts`. Keep beats ordered and non-overlapping; the tests check it.
+
+To use a brand asset on the page, copy it into `public/` and reference it from
+`index.html` (as `public/favicon.svg` is). The bundler only emits files the page
+references, so nothing under `brand/` reaches `dist`.
