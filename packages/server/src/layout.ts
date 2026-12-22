@@ -5,7 +5,7 @@ import { SESSION_ID, SLUG } from "./ids.ts"
 /**
  * On-disk layout. Every file is NDJSON and only ever appended to.
  *
- *   <data>/system/principals.ndjson              tenants, users, sealed API key secrets
+ *   <data>/system/principals.ndjson              tenants, users, API key public keys
  *   <data>/tenants/<tenant>/registry.ndjson      session create/update events
  *   <data>/tenants/<tenant>/sessions/<id>.ndjson one entry per line
  *

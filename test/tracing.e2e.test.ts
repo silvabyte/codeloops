@@ -55,7 +55,7 @@ describe("server request tracing", () => {
     expect(bearer.status).toBe(401)
     const authorization = (await signed(key, "GET", `${server.url}/v1/me`)).replace(
       /Signature=\w+/,
-      `Signature=${"0".repeat(64)}`,
+      `Signature=${"0".repeat(128)}`,
     )
     const forged = await fetch(`${server.url}/v1/me`, { headers: { authorization, "x-request-id": "t-badkey.2" } })
     expect(forged.status).toBe(401)

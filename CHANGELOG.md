@@ -23,11 +23,11 @@ Bun + Effect. It replaces the Rust session-history service; see [Before 0.2.0](#
   `codeloops doctor`, and `CODELOOPS_LOG_LEVEL`/`CODELOOPS_LOG_FORMAT`. Secrets
   are never logged. See `docs/DEBUGGING.md`.
 - Request signing is the only auth. Every request is signed with the API key
-  (`CodeLoops-HMAC-SHA256`, a timestamp, and a one-time nonce), so the key never
+  (`CodeLoops-Ed25519`, a timestamp, and a one-time nonce), so the key never
   goes on the wire, and the server rejects unsigned and bearer requests, replayed
   nonces, and timestamps outside a 300 second window. API keys are
-  `cl_<id>_<secret>`; the server stores each secret sealed with a server key
-  (`~/.config/codeloops/server.key`) kept outside the data directory.
+  `cl_<id>_<private key>`, an Ed25519 private key; the server stores only the
+  public key and holds no secret that can sign. There is no server key file.
   `codeloops sign` and `scripts/sign-request.sh` sign requests for curl.
   Breaking: keys issued before this change no longer authenticate. After
   upgrading, run `codeloops connect` (or `login`) again, or have an operator

@@ -51,7 +51,6 @@ const options = {
   for: { type: "string" },
   ttl: { type: "string" },
   signup: { type: "string" },
-  "server-key": { type: "string" },
   debug: { type: "boolean" },
   help: { type: "boolean", short: "h" },
 } as const

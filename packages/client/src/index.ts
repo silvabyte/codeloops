@@ -103,7 +103,7 @@ export const signingKeyFor = (token: string): SigningKey => {
   if (key === undefined) {
     throw new CodeLoopsError(401, {
       _tag: "Unauthorized",
-      message: "not a CodeLoops API key (cl_<id>_<secret>); keys issued before request signing must be replaced",
+      message: "not a CodeLoops API key (cl_<id>_<private key>); keys issued before Ed25519 signing must be replaced",
     })
   }
   return key

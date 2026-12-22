@@ -43,7 +43,7 @@ describe("OpenAPI generation", () => {
     expect(Object.keys(spec.components.securitySchemes)).toEqual(["signed"])
     const signed = spec.components.securitySchemes.signed
     expect(signed?.type).toBe("http")
-    expect(signed?.scheme).toBe("CodeLoops-HMAC-SHA256")
+    expect(signed?.scheme).toBe("CodeLoops-Ed25519")
   })
 
   test("every operation is present with a stable operationId", () => {

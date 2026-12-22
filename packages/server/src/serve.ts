@@ -10,22 +10,19 @@ import { type LimitOverrides, RateLimiter, rateLimited } from "./ratelimit.ts"
 import { SessionStore } from "./sessions.ts"
 import { NonceCache } from "./signing.ts"
 import { traced } from "./trace.ts"
-import { Vault } from "./vault.ts"
 
 /** Rate limits are on by default; pass overrides, or false to turn them off. */
 export interface ServiceOptions {
-  /** Seals API key secrets at rest. See vault.ts. */
-  readonly vault: Vault
   /** Defaults to invite: a private server where only invited users join. */
   readonly signup?: SignupMode
   readonly logger?: Logger
   readonly rateLimit?: LimitOverrides | false
 }
 
-export const makeServices = (dataDir: string, options: ServiceOptions): Services => {
+export const makeServices = (dataDir: string, options: ServiceOptions = {}): Services => {
   const layout = new Layout(dataDir)
   return {
-    directory: new Directory(layout, options.vault),
+    directory: new Directory(layout),
     sessions: new SessionStore(layout),
     jq: new Jq(),
     signup: options.signup ?? "invite",
@@ -39,8 +36,6 @@ export interface ServeOptions {
   readonly dataDir: string
   readonly hostname: string
   readonly port: number
-  /** Server key file; created on first start. See Vault.load. */
-  readonly serverKeyFile: string
   readonly signup?: SignupMode
   /** Defaults to silent. The CLI passes loggerFromEnv(process.env). */
   readonly logger?: Logger
@@ -65,7 +60,6 @@ export const fetchHandler = (services: Services) => {
 export const serve = async (options: ServeOptions): Promise<void> => {
   const logger = options.logger ?? silentLogger
   const services = makeServices(options.dataDir, {
-    vault: await Vault.load(options.serverKeyFile),
     ...(options.signup === undefined ? {} : { signup: options.signup }),
     ...(options.rateLimit === undefined ? {} : { rateLimit: options.rateLimit }),
     logger,
@@ -81,7 +75,6 @@ export const serve = async (options: ServeOptions): Promise<void> => {
     version: VERSION,
     data: options.dataDir,
     signup: services.signup,
-    serverKey: options.serverKeyFile,
     rateLimit: services.limiter === undefined ? "off" : "on",
     logLevel: logger.level,
     docs: "/docs",

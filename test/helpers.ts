@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { parseApiKey, signRequest } from "@codeloops/api/signing"
-import { fetchHandler, type LimitOverrides, type Logger, makeServices, type Services, Vault } from "@codeloops/server"
+import { fetchHandler, type LimitOverrides, type Logger, makeServices, type Services } from "@codeloops/server"
 
 export const ROOT = join(import.meta.dir, "..")
 export const CLI = join(ROOT, "packages", "cli", "src", "main.ts")
@@ -12,8 +12,6 @@ export const tempDir = (prefix = "codeloops-test-") => mkdtemp(join(tmpdir(), pr
 export interface TestServer {
   readonly url: string
   readonly dataDir: string
-  /** The server key, for `codeloops admin --server-key` against this server's data. */
-  readonly serverKeyFile: string
   readonly services: Services
   /** Raw HTTP call, signed when given an API key. Returns status and parsed body. */
   readonly call: (
@@ -37,9 +35,7 @@ export const startServer = async (
   } = {},
 ): Promise<TestServer> => {
   const dataDir = await tempDir()
-  const keyDir = await tempDir("codeloops-key-")
-  const serverKeyFile = join(keyDir, "server.key")
-  const services = makeServices(dataDir, { vault: await Vault.load(serverKeyFile), ...options })
+  const services = makeServices(dataDir, options)
   const { handler, dispose } = fetchHandler(services)
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -79,17 +75,18 @@ export const startServer = async (
   return {
     url,
     dataDir,
-    serverKeyFile,
     services,
     call,
     stop: async () => {
       server.stop(true)
       await dispose()
       await rm(dataDir, { recursive: true, force: true })
-      await rm(keyDir, { recursive: true, force: true })
     },
   }
 }
+
+/** 32 random bytes: a valid Ed25519 private key the server never issued. */
+export const randomPrivateKey = (): Uint8Array<ArrayBuffer> => crypto.getRandomValues(new Uint8Array(32))
 
 /** The Authorization header for one request signed with apiKey. */
 export const signed = (apiKey: string, method: string, url: string, body = ""): Promise<string> => {

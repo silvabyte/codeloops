@@ -153,7 +153,7 @@ describe("codeloops CLI", () => {
     expect(saved.code).toBe(0)
     expect((JSON.parse(saved.stdout) as Session).agent).toBe("codex")
 
-    const data = ["--data", server.dataDir, "--server-key", server.serverKeyFile]
+    const data = ["--data", server.dataDir]
     expect((await cli(["admin", "tenant", "add", "initech", ...data])).code).toBe(0)
     expect((await cli(["admin", "tenants", ...data])).stdout.trim().split("\n")).toEqual(["acme", "initech"])
     const user = JSON.parse((await cli(["admin", "user", "add", "initech", "peter", "--admin", ...data])).stdout)
@@ -164,17 +164,6 @@ describe("codeloops CLI", () => {
     const extra = JSON.parse((await cli(["admin", "key", "issue", "initech", "peter", ...data])).stdout)
     expect((await cli(["admin", "key", "revoke", extra.keyId, ...data])).code).toBe(0)
     expect((await cli(["whoami"], { CODELOOPS_TOKEN: extra.token })).code).toBe(1)
-  })
-
-  test("admin server-key creates a private server key and prints its path", async () => {
-    const path = join(home, "keys", "server.key")
-    const created = await cli(["admin", "server-key"], { CODELOOPS_SERVER_KEY_FILE: path })
-    expect(created.code).toBe(0)
-    expect(created.stdout.trim()).toBe(path)
-    expect((await stat(path)).mode & 0o777).toBe(0o600)
-    const key = await readFile(path, "utf8")
-    expect((await cli(["admin", "server-key"], { CODELOOPS_SERVER_KEY_FILE: path })).code).toBe(0)
-    expect(await readFile(path, "utf8")).toBe(key)
   })
 
   test("init bootstraps a tenant and saves a private profile; login --token adds another", async () => {

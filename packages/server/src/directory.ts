@@ -13,18 +13,18 @@ import {
   Unauthorized,
 } from "@codeloops/api"
 
-import { formatApiKey, newSecret, type SigningKey } from "@codeloops/api/signing"
+import { formatApiKey, fromBase64Url, importPublicKey, newKeyPair, toBase64Url } from "@codeloops/api/signing"
 
 import { newInviteId, newInviteSecret, newTokenId, now } from "./ids.ts"
 import { checkSlug, type Layout } from "./layout.ts"
 import { Mutex } from "./mutex.ts"
 import { appendLines, readLines } from "./ndjson.ts"
-import type { Vault } from "./vault.ts"
 
 /**
- * Lines of principals.ndjson. API key secrets are sealed with the server key
- * (see vault.ts) because request signing needs them; invite codes are stored
- * as SHA-256 hashes and passwords as argon2id hashes.
+ * Lines of principals.ndjson. API keys are stored as their Ed25519 public
+ * keys, which can verify signatures but not make them; invite codes are
+ * stored as SHA-256 hashes and passwords as argon2id hashes. Nothing here, or
+ * anywhere on the server, can sign a request.
  */
 type PrincipalEvent =
   | { readonly op: "tenant.created"; readonly at: string; readonly tenant: string }
@@ -48,8 +48,8 @@ type PrincipalEvent =
       readonly tenant: string
       readonly user: string
       readonly tokenId: string
-      /** The key's signing secret, sealed with the server key for this tokenId. */
-      readonly sealed: string
+      /** The key's Ed25519 public key, 32 bytes, base64url. */
+      readonly publicKey: string
       readonly agent?: string
     }
   | { readonly op: "token.revoked"; readonly at: string; readonly tokenId: string }
@@ -79,7 +79,7 @@ export interface UserInfo {
   readonly createdAt: string
 }
 
-/** A newly issued API key. token is the full key (`cl_...`); only its sealed secret is stored. */
+/** A newly issued API key. token is the full key (`cl_...`); only its public key is stored. */
 export interface IssuedToken {
   readonly tenant: string
   readonly user: string
@@ -131,7 +131,7 @@ const emptyState = (): State => ({
 
 interface ActiveKey {
   readonly key: ApiKey
-  readonly sealed: string
+  readonly publicKey: string
 }
 
 const userKey = (tenant: string, user: string) => `${tenant}/${user}`
@@ -146,7 +146,8 @@ const LOGIN_MAX_FAILURES = 10
 /** A key resolved from a signed request's Credential field. */
 export interface SignedCaller {
   readonly principal: Principal
-  readonly key: SigningKey
+  /** Verifies the caller's signatures. */
+  readonly publicKey: CryptoKey
 }
 
 /** Verified against when the user has no password, so timing does not reveal which users exist. */
@@ -164,16 +165,13 @@ const decoyHash = () => {
  */
 export class Directory {
   private state: State = emptyState()
-  /** Opened secrets by key id. Sealed values never change, so entries stay valid. */
-  private readonly secrets = new Map<string, SigningKey>()
+  /** Imported public keys by key id. A key id's public key never changes, so entries stay valid. */
+  private readonly publicKeys = new Map<string, CryptoKey>()
   private stamp = ""
   private readonly lock = new Mutex()
   private readonly failures = new Map<string, { count: number; since: number }>()
 
-  constructor(
-    private readonly layout: Layout,
-    private readonly vault: Vault,
-  ) {}
+  constructor(private readonly layout: Layout) {}
 
   private async refresh(): Promise<State> {
     const path = this.layout.principals()
@@ -193,8 +191,7 @@ export class Directory {
 
   /**
    * Resolve a signed request's Credential (a key id) to its principal and
-   * signing secret. Undefined for unknown or revoked keys, and for keys sealed
-   * with a different server key.
+   * public key. Undefined for unknown or revoked keys.
    */
   async signingKey(keyId: string): Promise<SignedCaller | undefined> {
     const state = await this.refresh()
@@ -203,14 +200,13 @@ export class Directory {
     if (found === undefined || user === undefined) {
       return undefined
     }
-    let key = this.secrets.get(keyId)
-    if (key === undefined) {
-      const secret = this.vault.open(keyId, found.sealed)
-      if (secret === undefined) {
+    let publicKey = this.publicKeys.get(keyId)
+    if (publicKey === undefined) {
+      publicKey = await importPublicKey(fromBase64Url(found.publicKey)).catch(() => undefined)
+      if (publicKey === undefined) {
         return undefined
       }
-      key = { keyId, secret }
-      this.secrets.set(keyId, key)
+      this.publicKeys.set(keyId, publicKey)
     }
     const principal: Principal = {
       tenant: user.tenant,
@@ -219,7 +215,7 @@ export class Directory {
       ...(found.key.agent === undefined ? {} : { agent: found.key.agent }),
       keyId,
     }
-    return { principal, key }
+    return { principal, publicKey }
   }
 
   async hasTenant(tenant: string): Promise<boolean> {
@@ -262,7 +258,7 @@ export class Directory {
         throw new Conflict({ message: `user ${user} already exists in tenant ${tenant}` })
       }
       const at = now()
-      const issued = tokenEvent(this.vault, tenant, user, agent, at)
+      const issued = await tokenEvent(tenant, user, agent, at)
       await this.write([{ op: "user.created", at, tenant, user, role }, issued.event])
       return issuedToken(issued, role)
     })
@@ -316,7 +312,7 @@ export class Directory {
       if (passwordHash !== undefined) {
         events.push({ op: "user.password", at, tenant, user, hash: passwordHash })
       }
-      const issued = tokenEvent(this.vault, tenant, user, agent, at)
+      const issued = await tokenEvent(tenant, user, agent, at)
       events.push(issued.event)
       await this.write(events)
       return issuedToken(issued, role)
@@ -380,7 +376,7 @@ export class Directory {
       if (found === undefined) {
         throw new NotFound({ message: `user ${user} does not exist in tenant ${tenant}` })
       }
-      const issued = tokenEvent(this.vault, tenant, user, agent, now())
+      const issued = await tokenEvent(tenant, user, agent, now())
       await this.write([issued.event])
       return issuedToken(issued, found.role)
     })
@@ -452,22 +448,23 @@ export class Directory {
 const manages = (caller: Principal, key: ApiKey): boolean =>
   key.tenant === caller.tenant && (caller.role === "admin" || key.user === caller.user)
 
-const tokenEvent = (vault: Vault, tenant: string, user: string, agent: string | undefined, at: string) => {
+/** A new key: the event stores the public key; token (the private key) goes to the caller once. */
+const tokenEvent = async (tenant: string, user: string, agent: string | undefined, at: string) => {
   const keyId = newTokenId()
-  const secret = newSecret()
+  const { privateKey, publicKey } = await newKeyPair()
   const event = {
     op: "token.issued" as const,
     at,
     tenant,
     user,
     tokenId: keyId,
-    sealed: vault.seal(keyId, secret),
+    publicKey: toBase64Url(publicKey),
     ...(agent === undefined ? {} : { agent }),
   }
-  return { token: formatApiKey({ keyId, secret }), event }
+  return { token: formatApiKey({ keyId, privateKey }), event }
 }
 
-const issuedToken = ({ token, event }: ReturnType<typeof tokenEvent>, role: Role): IssuedToken => ({
+const issuedToken = ({ token, event }: Awaited<ReturnType<typeof tokenEvent>>, role: Role): IssuedToken => ({
   tenant: event.tenant,
   user: event.user,
   role,
@@ -497,8 +494,8 @@ const fold = (events: ReadonlyArray<PrincipalEvent>): State => {
         state.passwords.set(userKey(event.tenant, event.user), event.hash)
         break
       case "token.issued":
-        // Keys from before request signing stored only a hash and cannot sign; they are not keys anymore.
-        if (typeof event.sealed !== "string") {
+        // Keys from before Ed25519 signing (bearer hashes, sealed HMAC secrets) have no public key; they are not keys anymore.
+        if (typeof event.publicKey !== "string") {
           break
         }
         state.tokens.set(event.tokenId, {
@@ -509,7 +506,7 @@ const fold = (events: ReadonlyArray<PrincipalEvent>): State => {
             ...(event.agent === undefined ? {} : { agent: event.agent }),
             createdAt: event.at,
           },
-          sealed: event.sealed,
+          publicKey: event.publicKey,
         })
         break
       case "token.revoked":

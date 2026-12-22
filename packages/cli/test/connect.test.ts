@@ -235,7 +235,8 @@ describe("codeloops connect", () => {
     const args = ["connect", "--tenant", "upgrade", "--user", "mat", "--agent", "claude"]
     ok(await laptop.run([...args, "--password", "-"], {}, "upgrade-pass\n"))
     const config = await laptop.config()
-    const legacy = "cl_YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo0"
+    // An HMAC-era key has the same shape as an Ed25519 key, so only the server can tell it is stale.
+    const legacy = "cl_000000000000000000legacy_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
     const profile = config.profiles.upgrade
     if (profile === undefined) {
       throw new Error("no upgrade profile")
@@ -247,7 +248,7 @@ describe("codeloops connect", () => {
 
     const stale = await laptop.run(["whoami"])
     expect(stale.code).toBe(1)
-    expect(stale.stderr).toContain("keys issued before request signing must be replaced")
+    expect(stale.stderr).toContain("get a new one with codeloops connect or codeloops login")
 
     ok(await laptop.run([...args, "--password", "-"], {}, "upgrade-pass\n"))
     const upgraded = (await laptop.config()).profiles.upgrade

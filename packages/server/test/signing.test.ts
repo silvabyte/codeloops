@@ -1,23 +1,25 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { appendFile, chmod, readFile, stat, writeFile } from "node:fs/promises"
+import { appendFile, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { Principal, Session } from "@codeloops/api"
 import {
   formatApiKey,
   formatAuthorization,
+  importPublicKey,
+  newKeyPair,
   newNonce,
-  newSecret,
   parseApiKey,
   parseAuthorization,
   SIGNATURE_WINDOW_SECONDS,
   type SigningKey,
   signatureFor,
   signRequest,
+  verifySignature,
 } from "@codeloops/api/signing"
 import { CodeLoopsError, createCodeLoopsClient } from "@codeloops/client"
-import { Directory, Layout, NonceCache, Vault } from "@codeloops/server"
+import { NonceCache } from "@codeloops/server"
 
-import { addUser, runCli, startServer, type TestServer, tempDir } from "../../../test/helpers.ts"
+import { addUser, randomPrivateKey, runCli, startServer, type TestServer, tempDir } from "../../../test/helpers.ts"
 
 const encoder = new TextEncoder()
 const nowSeconds = () => Math.floor(Date.now() / 1000)
@@ -70,21 +72,47 @@ const message = (body: Record<string, unknown>): string => String(body.message)
 
 describe("API keys and signatures", () => {
   test("a fixed test vector, cross-checked with openssl", async () => {
-    const key = { keyId: "tok_000000000000000000000000", secret: Uint8Array.from({ length: 32 }, (_, i) => i) }
+    const key = { keyId: "tok_000000000000000000000000", privateKey: Uint8Array.from({ length: 32 }, (_, i) => i) }
     expect(formatApiKey(key)).toBe(VECTOR_KEY)
     expect(parseApiKey(VECTOR_KEY)).toEqual(key)
-    const signature = await signatureFor(key, {
+    const request = {
       method: "post",
       url: "https://api.example.test/v1/sessions?limit=5",
       body: encoder.encode('{"title":"x"}'),
       timestamp: 1_800_000_000,
       nonce: "AAAAAAAAAAAAAAAAAAAAAA",
-    })
-    expect(signature).toBe(VECTOR_SIGNATURE)
+    }
+    expect(await signatureFor(key, request)).toBe(VECTOR_SIGNATURE)
+    const publicKey = await importPublicKey(Uint8Array.from(Buffer.from(VECTOR_PUBLIC_KEY, "base64url")))
+    expect(await verifySignature(publicKey, key.keyId, request, VECTOR_SIGNATURE)).toBe(true)
+    expect(await verifySignature(publicKey, key.keyId, { ...request, nonce: "B".repeat(22) }, VECTOR_SIGNATURE)).toBe(
+      false,
+    )
+  })
+
+  test("new key pairs sign what their public key verifies, and nothing else does", async () => {
+    const pair = await newKeyPair()
+    expect(pair.privateKey).toHaveLength(32)
+    expect(pair.publicKey).toHaveLength(32)
+    const key = { keyId: "tok_0abc0abc0abc0abc0abc0abc", privateKey: pair.privateKey }
+    const request = {
+      method: "GET",
+      url: "https://x.test/v1/me",
+      body: new Uint8Array(),
+      timestamp: 1,
+      nonce: newNonce(),
+    }
+    const signature = await signatureFor(key, request)
+    const publicKey = await importPublicKey(pair.publicKey)
+    expect(await verifySignature(publicKey, key.keyId, request, signature)).toBe(true)
+    const other = await importPublicKey((await newKeyPair()).publicKey)
+    expect(await verifySignature(other, key.keyId, request, signature)).toBe(false)
+    expect(await verifySignature(publicKey, key.keyId, request, "0".repeat(128))).toBe(false)
+    await expect(importPublicKey(new Uint8Array(31))).rejects.toThrow("32 bytes")
   })
 
   test("only well-formed keys parse; keys from before request signing do not", () => {
-    const key = formatApiKey({ keyId: "tok_0abc0abc0abc0abc0abc0abc", secret: newSecret() })
+    const key = formatApiKey({ keyId: "tok_0abc0abc0abc0abc0abc0abc", privateKey: randomPrivateKey() })
     expect(parseApiKey(key)?.keyId).toBe("tok_0abc0abc0abc0abc0abc0abc")
     for (const bad of [
       "cl_YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo0", // the old bearer format
@@ -112,19 +140,21 @@ describe("API keys and signatures", () => {
       credential: "tok_000000000000000000000000",
       timestamp: 1_800_000_000,
       nonce: "n".repeat(22),
-      signature: "b".repeat(64),
+      signature: "b".repeat(128),
     }
     expect(parseAuthorization(formatAuthorization(parts))).toEqual(parts)
-    expect(
-      parseAuthorization(formatAuthorization(parts).replace("CodeLoops-HMAC-SHA256", "codeloops-hmac-sha256")),
-    ).toEqual(parts)
+    expect(parseAuthorization(formatAuthorization(parts).replace("CodeLoops-Ed25519", "codeloops-ed25519"))).toEqual(
+      parts,
+    )
     for (const bad of [
       "",
       `Bearer ${VECTOR_KEY}`,
       formatAuthorization({ ...parts, nonce: "short" }),
       formatAuthorization({ ...parts, nonce: "has spaces in it, lots" }),
       formatAuthorization({ ...parts, credential: "a".repeat(32) }),
-      formatAuthorization({ ...parts, signature: "b".repeat(63) }),
+      formatAuthorization({ ...parts, signature: "b".repeat(127) }),
+      formatAuthorization({ ...parts, signature: "b".repeat(64) }),
+      formatAuthorization(parts).replace("CodeLoops-Ed25519", "CodeLoops-HMAC-SHA256"),
       formatAuthorization(parts).replace("Timestamp=1800000000", "Timestamp=-5"),
       `${formatAuthorization(parts)}, Extra=1`,
       formatAuthorization(parts).replace(", Signature=", ", Credential="),
@@ -147,34 +177,6 @@ describe("API keys and signatures", () => {
     expect(cache.use("k1", "n3", later, later)).toBe("ok")
     expect(cache.use("k3", "n1", later, later)).toBe("ok")
     expect(cache.size).toBe(2)
-  })
-})
-
-describe("server key vault", () => {
-  test("seals secrets bound to their key id and server key", () => {
-    const vault = Vault.ephemeral()
-    const secret = newSecret()
-    const sealed = vault.seal("tok_a", secret)
-    expect(vault.open("tok_a", sealed)).toEqual(secret)
-    expect(vault.open("tok_b", sealed)).toBeUndefined()
-    expect(Vault.ephemeral().open("tok_a", sealed)).toBeUndefined()
-    const flipped = `${sealed.slice(0, -2)}${sealed.endsWith("A") ? "B" : "A"}${sealed.slice(-1)}`
-    expect(vault.open("tok_a", flipped)).toBeUndefined()
-    expect(vault.open("tok_a", "garbage")).toBeUndefined()
-  })
-
-  test("the key file is created private, reused, and refused when others can read it", async () => {
-    const dir = await tempDir("codeloops-vault-")
-    const path = join(dir, "nested", "server.key")
-    const first = await Vault.load(path)
-    expect((await stat(path)).mode & 0o777).toBe(0o600)
-    const sealed = first.seal("tok_a", newSecret())
-    expect((await Vault.load(path)).open("tok_a", sealed)).toBeDefined()
-    await chmod(path, 0o644)
-    await expect(Vault.load(path)).rejects.toThrow("readable by group or others")
-    await chmod(path, 0o600)
-    await writeFile(path, "short\n", { mode: 0o600 })
-    await expect(Vault.load(path)).rejects.toThrow("not 32 bytes")
   })
 })
 
@@ -210,11 +212,19 @@ describe("signed requests", () => {
     expect(message((await send(server, key, "/v1/me", { authorization: "" })).body)).toContain("missing")
   })
 
-  test("the data directory holds no API key or raw secret", async () => {
+  test("the server stores only the public key, which matches the issued private key", async () => {
     const principals = await readFile(join(server.dataDir, "system", "principals.ndjson"), "utf8")
     expect(principals).not.toContain(token)
     expect(principals).not.toContain(token.slice(-43))
-    expect(principals).toContain(`"sealed":"v1.`)
+    const issued = principals
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .find((event) => event.tokenId === key.keyId)
+    expect(Object.keys(issued ?? {}).sort()).toEqual(["at", "op", "publicKey", "tenant", "tokenId", "user"])
+    const request = { method: "GET", url: "https://x.test/", body: new Uint8Array(), timestamp: 1, nonce: newNonce() }
+    const publicKey = await importPublicKey(Uint8Array.from(Buffer.from(String(issued?.publicKey), "base64url")))
+    expect(await verifySignature(publicKey, key.keyId, request, await signatureFor(key, request))).toBe(true)
   })
 
   test("signed POST bodies are covered by the signature", async () => {
@@ -320,7 +330,7 @@ describe("signed requests", () => {
       throw new Error("unparseable signature")
     }
     const forged = await send(server, key, "/v1/me", {
-      authorization: formatAuthorization({ ...parts, signature: "0".repeat(64) }),
+      authorization: formatAuthorization({ ...parts, signature: "0".repeat(128) }),
     })
     expect(forged.status).toBe(401)
     expect((await send(server, key, "/v1/me", { nonce })).status).toBe(200)
@@ -328,17 +338,17 @@ describe("signed requests", () => {
 
   test("malformed headers, unknown keys, and wrong secrets are rejected", async () => {
     const malformed = await send(server, key, "/v1/me", {
-      authorization: "CodeLoops-HMAC-SHA256 Credential=abc, Nonce=x",
+      authorization: "CodeLoops-Ed25519 Credential=abc, Nonce=x",
     })
     expect(malformed.status).toBe(401)
     expect(message(malformed.body)).toContain("malformed")
 
-    const stranger = { keyId: "tok_000000000000000000000000", secret: newSecret() }
+    const stranger = { keyId: "tok_000000000000000000000000", privateKey: randomPrivateKey() }
     const unknown = await send(server, stranger, "/v1/me")
     expect(unknown.status).toBe(401)
     expect(message(unknown.body)).toContain("unknown or revoked")
 
-    const wrong = await send(server, { keyId: key.keyId, secret: newSecret() }, "/v1/me")
+    const wrong = await send(server, { keyId: key.keyId, privateKey: randomPrivateKey() }, "/v1/me")
     expect(wrong.status).toBe(401)
     expect(message(wrong.body)).toContain("signature does not match")
   })
@@ -353,18 +363,25 @@ describe("signed requests", () => {
     expect(message(revoked.body)).toContain("unknown or revoked")
   })
 
-  test("keys only open with the server key that sealed them", async () => {
-    const elsewhere = new Directory(new Layout(server.dataDir), Vault.ephemeral())
-    expect(await elsewhere.signingKey(key.keyId)).toBeUndefined()
-    expect((await server.services.directory.signingKey(key.keyId))?.principal.user).toBe("mat")
-  })
-
-  test("keys issued before request signing are not keys anymore", async () => {
+  test("bearer and HMAC keys from before Ed25519 signing are not keys anymore", async () => {
+    const at = new Date().toISOString()
+    const legacy = [
+      {
+        op: "token.issued",
+        at,
+        tenant: "acme",
+        user: "mat",
+        tokenId: "tok_legacy00000000000000000",
+        hash: "0".repeat(64),
+      },
+      { op: "token.issued", at, tenant: "acme", user: "mat", tokenId: "tok_legacyhmac0000000000000", sealed: "v1.a.b" },
+    ]
     await appendFile(
       join(server.dataDir, "system", "principals.ndjson"),
-      `${JSON.stringify({ op: "token.issued", at: new Date().toISOString(), tenant: "acme", user: "mat", tokenId: "tok_legacy00000000000000000", hash: "0".repeat(64) })}\n`,
+      legacy.map((event) => `${JSON.stringify(event)}\n`).join(""),
     )
     expect(await server.services.directory.signingKey("tok_legacy00000000000000000")).toBeUndefined()
+    expect(await server.services.directory.signingKey("tok_legacyhmac0000000000000")).toBeUndefined()
     const keys = await send(server, key, "/v1/keys")
     expect(keys.status).toBe(200)
     expect(JSON.stringify(keys.body)).not.toContain("tok_legacy")
@@ -394,7 +411,7 @@ describe("signed requests", () => {
     await client.append(session.id, { agent: "claude", entries: [{ content: "hi" }] })
     expect((await client.me()).user).toBe("mat")
     expect(headers).toHaveLength(3)
-    expect(headers.every((h) => h.startsWith("CodeLoops-HMAC-SHA256 Credential=tok_"))).toBe(true)
+    expect(headers.every((h) => h.startsWith("CodeLoops-Ed25519 Credential=tok_"))).toBe(true)
     expect(headers.some((h) => h.includes(token.slice(-43)))).toBe(false)
     expect(new Set(headers.map((h) => parseAuthorization(h)?.nonce)).size).toBe(3)
   })
@@ -424,7 +441,7 @@ describe("signed requests", () => {
     const header = await runCli(["sign", "post", "/v1/pickup", "--file", "-"], env, body)
     expect(header.code).toBe(0)
     const authorization = header.stdout.trim()
-    expect(authorization).toStartWith(`CodeLoops-HMAC-SHA256 Credential=${key.keyId}, `)
+    expect(authorization).toStartWith(`CodeLoops-Ed25519 Credential=${key.keyId}, `)
     const pickup = await fetch(`${server.url}/v1/pickup`, {
       method: "POST",
       headers: { authorization, "content-type": "application/json" },
@@ -437,7 +454,7 @@ describe("signed requests", () => {
       CODELOOPS_TOKEN: "cl_oldBearerKeyFromBeforeSigning00000",
     })
     expect(legacy.code).toBe(1)
-    expect(legacy.stderr).toContain("keys issued before request signing must be replaced")
+    expect(legacy.stderr).toContain("keys issued before Ed25519 signing must be replaced")
   })
 
   test("scripts/sign-request.sh signs with openssl alone", async () => {
@@ -469,4 +486,7 @@ describe("signed requests", () => {
 })
 
 const VECTOR_KEY = "cl_000000000000000000000000_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
-const VECTOR_SIGNATURE = "c25744c6e8cef18a1e7636b2f805455e65317b1855c91683873112f78482973e"
+// Cross-checked with: openssl pkeyutl -sign -rawin (see scripts/sign-request.sh).
+const VECTOR_SIGNATURE =
+  "cb2a3e703d885785c82f25eb06783e232e9033e77d313cab94e2eb083a9f7a2380f1fb80a4a95fa80571083442e3583a85501fe5201afa6dec9d199875d10a00"
+const VECTOR_PUBLIC_KEY = "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
