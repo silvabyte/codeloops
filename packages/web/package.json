@@ -1,0 +1,14 @@
+{
+  "name": "@codeloops/web",
+  "version": "0.2.0",
+  "description": "CodeLoops landing page: a static, scroll-driven story built with Bun's HTML bundler.",
+  "license": "MIT",
+  "author": "Mat Silva / SilvaByte",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun ./index.html",
+    "build": "bun src/build.ts",
+    "preview": "bun src/preview.ts"
+  }
+}

@@ -10,6 +10,7 @@ bun run format       # Biome format and safe fixes
 bun run gen          # regenerate openapi/openapi.json and packages/client/src/generated
 bun run build        # compile dist/codeloops
 bun run codeloops -- serve --data /tmp/cl   # run the CLI from source
+bun run web:dev      # landing page dev server; see packages/web/README.md
 ```
 
 ## Changing the API
@@ -38,6 +39,7 @@ bun run codeloops -- serve --data /tmp/cl   # run the CLI from source
 | `packages/cli/src/commands.ts` | CLI dispatch, session, init, serve, and admin commands. |
 | `packages/cli/src/account.ts` | `connect`, signup, login, keys, invites, the agent prompt. |
 | `packages/cli/src/config.ts` | Client config: per-tenant profiles and resolution order. |
+| `packages/web` | Static landing page (Bun HTML bundler). Not part of the binary. |
 | `test/helpers.ts` | Isolated servers, users, and CLI subprocesses for tests. |
 
 ## Tests
@@ -53,6 +55,7 @@ bun run codeloops -- serve --data /tmp/cl   # run the CLI from source
 | `packages/client/test/client.test.ts` | Generated client against a live server. |
 | `packages/cli/test/cli.test.ts` | CLI commands as subprocesses. |
 | `packages/cli/test/connect.test.ts` | Agent onboarding: connect, per-agent keys, two tenants, invites, logout. |
+| `packages/web/test/site.test.ts` | Landing page motion math, story timing, copy rules, static build. |
 | `test/handoff.e2e.test.ts` | Claude to Grok to Codex to Claude handoff against `codeloops serve`. |
 
 Tests use temporary data and config directories and never touch

@@ -16,6 +16,9 @@
   "scripts": {
     "codeloops": "bun packages/cli/src/main.ts",
     "build": "bun build packages/cli/src/main.ts --compile --outfile dist/codeloops",
+    "web:dev": "bun run --cwd packages/web dev",
+    "web:build": "bun run --cwd packages/web build",
+    "web:preview": "bun run --cwd packages/web preview",
     "gen": "bun scripts/gen-openapi.ts && bun scripts/gen-client.ts",
     "check": "bun run typecheck && bun run lint && bun test",
     "typecheck": "tsc -p tsconfig.json --pretty false",

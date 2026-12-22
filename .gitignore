@@ -6,3 +6,4 @@ data/
 notes/drafts
 logs/*.log
 logs/*.log*
+/packages/web/dist/

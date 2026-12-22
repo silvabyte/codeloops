@@ -11,6 +11,7 @@ continue. Everything is stored as append-only NDJSON and queried with jq.
 | `packages/server` | Storage core (`SessionStore`, `Directory`), jq runner, HTTP handlers, Bun server. |
 | `packages/client` | TypeScript client. `src/generated` comes from `openapi/openapi.json`; `src/index.ts` is a thin facade. |
 | `packages/cli` | The `codeloops` CLI. Session and account commands use the generated client over REST; `init` and `admin` write the local data directory. |
+| `packages/web` | The static landing page. No dependency on the other packages. |
 
 Flow: `packages/api` → `scripts/gen-openapi.ts` → `openapi/openapi.json` →
 `scripts/gen-client.ts` → `packages/client/src/generated`. Tests fail when the

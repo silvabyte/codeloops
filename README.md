@@ -160,6 +160,7 @@ tenant with `--shared`.
 | Data model, scoping, storage layout, API | [Architecture](docs/ARCHITECTURE.md) |
 | Build, test, regenerate the spec and client | [Development](docs/DEVELOPMENT.md) |
 | Why Bun + Effect instead of the full CAFE stack | [STACK.md](STACK.md) |
+| Landing page: preview and deploy | [packages/web](packages/web/README.md) |
 
 ## License
 
