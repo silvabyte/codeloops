@@ -2,7 +2,7 @@
 
 ## Layout
 
-CodeLoops uses one shared domain context across its Rust crates and adapters:
+CodeLoops uses one shared domain context across its packages:
 
 - `CONTEXT.md` at the repository root: domain vocabulary.
 - `docs/adr/`: durable architectural decisions.
@@ -14,7 +14,7 @@ If absent, proceed silently. Do not suggest creating placeholders.
 `domain-modeling` creates them as terminology and decisions are resolved.
 
 Read `docs/DEVELOPMENT.md` for commands and the code map.
-Read `docs/OVERVIEW.md` before changing capture, storage, or retrieval.
+Read `docs/ARCHITECTURE.md` before changing storage, scoping, or the API.
 All paths above are relative to the repository root.
 
 ## Consumer rules

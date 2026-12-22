@@ -1,0 +1,55 @@
+# Development
+
+Requirements: Bun 1.3+, jq 1.7+.
+
+```sh
+bun install
+bun run check        # typecheck + Biome lint + all tests
+bun test             # tests only
+bun run format       # Biome format and safe fixes
+bun run gen          # regenerate openapi/openapi.json and packages/client/src/generated
+bun run build        # compile dist/codeloops
+bun run codeloops -- serve --data /tmp/cl   # run the CLI from source
+```
+
+## Changing the API
+
+1. Edit the contract in `packages/api/src` (schemas in `schema.ts`, endpoints in
+   `index.ts`).
+2. Implement it in `packages/server/src/http.ts` and the storage core.
+3. Run `bun run gen` and commit the spec and generated client with the change.
+4. Add a facade method in `packages/client/src/index.ts` and a CLI command if
+   useful.
+
+`test/openapi.test.ts` fails when the committed spec or client is stale.
+
+## Code map
+
+| Path | What lives there |
+| --- | --- |
+| `packages/api/src/schema.ts` | Domain schemas. Field names are also the NDJSON field names. |
+| `packages/api/src/index.ts` | `CodeLoopsApi`, auth middleware tag, `CurrentPrincipal`. |
+| `packages/server/src/sessions.ts` | `SessionStore`: registry fold, append, search, pickup, query records. |
+| `packages/server/src/directory.ts` | Tenants, users, token hashes. |
+| `packages/server/src/ndjson.ts` | Append-only NDJSON I/O. |
+| `packages/server/src/jq.ts` | Sandboxed jq runner. |
+| `packages/server/src/context.ts` | Markdown pickup briefing. |
+| `packages/server/src/http.ts` | Effect handlers and auth middleware. |
+| `packages/cli/src/commands.ts` | CLI commands. |
+| `test/helpers.ts` | Isolated servers, users, and CLI subprocesses for tests. |
+
+## Tests
+
+| File | Proves |
+| --- | --- |
+| `packages/server/test/storage.test.ts` | NDJSON layout, jq on raw files, append-only bytes, restart, concurrency, torn writes. |
+| `packages/server/test/api.test.ts` | REST behavior, validation, no delete routes. |
+| `packages/server/test/tenancy.test.ts` | Tenant and user isolation, roles, token revocation. |
+| `packages/server/test/query.test.ts` | jq scopes, errors, sandbox, timeout. |
+| `test/openapi.test.ts` | Spec contents and spec/client drift. |
+| `packages/client/test/client.test.ts` | Generated client against a live server. |
+| `packages/cli/test/cli.test.ts` | CLI commands as subprocesses. |
+| `test/handoff.e2e.test.ts` | Claude to Grok to Codex to Claude handoff against `codeloops serve`. |
+
+Tests use temporary data and config directories and never touch
+`~/.config/codeloops` or `~/.local/share/codeloops`.

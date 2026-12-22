@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0: NDJSON session layer rewrite (unreleased)
+
+CodeLoops is rewritten from the ground up as the session layer for AI agents, on
+Bun + Effect. The Rust capture service is replaced; see `main` history for it.
+
+- Append-only NDJSON storage: one log per session, a registry log per tenant.
+- Multi-tenant, multi-user scoping with bearer tokens, private and tenant-shared
+  sessions, and tenant admins.
+- REST API defined with Effect `HttpApi`, OpenAPI 3.1 spec in `openapi/`, and a
+  generated TypeScript client in `packages/client`.
+- Cross-agent handoff: `save`, `handoff`, `find`, `pickup`, and `POST /v1/pickup`.
+- jq queries over everything the caller can see, via CLI and REST.
+- Single compiled binary and a Docker image. MIT licensed.
+
 ## Session-history main: 2026-09-10
 
 `main` now contains the Rust session-history implementation, promoted at

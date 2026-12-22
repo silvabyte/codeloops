@@ -1,9 +1,9 @@
 # Work on CodeLoops
 
-CodeLoops provides unified conversation history across coding agents. MCP is the
-shared access layer; Cursor and OpenCode are today's automatic capture integrations. Read
+CodeLoops is the session layer for AI agents: an append-only NDJSON session
+registry with a REST API, an OpenAPI spec, a generated client, and a CLI. Read
 [development](docs/DEVELOPMENT.md) for commands and the code map, and
-[contracts](docs/OVERVIEW.md) before changing capture, storage, or retrieval.
+[architecture](docs/ARCHITECTURE.md) before changing storage, scoping, or the API.
 
 ## Track work with beads
 
@@ -49,37 +49,37 @@ See [domain docs](docs/agents/domain.md).
 ## Code standards
 
 - Keep functions focused and interfaces small. Follow nearby structure and naming.
-- Rust: use explicit error propagation, preserve typed boundaries, and keep
-  database handles and artifact paths inside the storage library.
-- TypeScript: keep the bridge thin and type-safe. Prefer `unknown` to `any`,
-  `const`, explicit narrowing, `for...of`, and specific imports. Avoid barrel files.
+- The contract lives in `packages/api`. Change it there, then run `bun run gen`
+  and commit `openapi/openapi.json` and `packages/client/src/generated` with it.
+  Never hand-edit generated files.
+- Storage is append-only. Never add a code path that rewrites, truncates, or
+  deletes NDJSON lines. Archive instead of delete.
+- Take the tenant from the authenticated principal, never from request input.
+  Return 404 for anything outside the caller's scope.
+- TypeScript: prefer `unknown` to `any`, `const`, explicit narrowing, `for...of`,
+  and specific imports. Avoid barrel files outside package entry points.
 - Await promises and handle failures where they can be reported meaningfully.
-  Do not swallow capture errors or mutate client prompts/tool results.
-- Preserve original source payloads, durable delivery IDs, and partial coverage.
-  Do not infer source identity from equal text or file authorship from a diff.
-- Keep stdout protocol-clean for MCP and hooks. Send diagnostics to stderr.
+- Preserve original source payloads in `data`. Do not infer source identity from
+  equal text.
+- Keep stdout clean for data; send diagnostics to stderr.
 - Validate input and bound queries. Keep credentials and private test evidence
-  out of source, capture records, and reports.
-- Prefer integration tests at real storage/transport boundaries. Use isolated
-  config/data directories and preserve the user's worktree, index, and clients.
+  out of source and reports.
+- Prefer integration tests at real storage and HTTP boundaries. Use isolated
+  config and data directories.
 
 ## Checks and documentation
 
-`make check` is the full development gate. Rust uses rustfmt and Clippy;
-TypeScript uses Biome with the Ultracite preset through `npm run lint`. Use the
-commands in [development](docs/DEVELOPMENT.md#build-and-check), not the Ultracite
-wrapper as a CI gate. Run `make e2e` for installation/recovery/export changes.
-Review the required UBS scan before committing.
+`bun run check` is the full development gate (typecheck, Biome, tests). It runs in
+the pre-commit hook and CI.
 
 Write terse, direct docs with concrete commands. No em dashes. Keep current user
-instructions separate from revision-specific verification evidence. Record what
-was tested without upgrading older results to new acceptance.
+instructions separate from revision-specific verification evidence.
 
-Product positioning: "Unified conversation history across all your coding agents."
-Lead with the user's problem: "Hey Claude, refer to that session I just had in
-Cursor for context." Show the frustration of re-explaining work when switching
+Product positioning: "The session layer for your AI agents."
+Lead with the user's problem: "Pick up the session I had in Claude about the XYZ
+project." Show the frustration of re-explaining work when switching
 agents before describing the product. Use the founder's direct, personal voice
-and supplied humor. Keep current capture integrations in the support details;
+and supplied humor. Keep agent-specific integrations in the support details;
 they do not define the product's scope.
 
 Store new AI planning/design artifacts under `history/`, not the repository root.
