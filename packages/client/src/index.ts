@@ -1,0 +1,105 @@
+/**
+ * CodeLoops TypeScript client.
+ *
+ * Everything under ./generated is produced from openapi/openapi.json by
+ * `bun run gen` (@hey-api/openapi-ts). This file only adds a small,
+ * friendlier facade: one configured client, methods that return data or
+ * throw a {@link CodeLoopsError}.
+ */
+import { createClient, createConfig } from "./generated/client/index.ts"
+import * as sdk from "./generated/sdk.gen.ts"
+import type {
+  AppendEntries,
+  CreateSession,
+  CreateUser,
+  FindAndPickup,
+  HandoffRequest,
+  PickupRequest,
+  QueryRequest,
+  SessionsListData,
+  UpdateSession,
+} from "./generated/types.gen.ts"
+
+export * as sdk from "./generated/sdk.gen.ts"
+export type * from "./generated/types.gen.ts"
+
+export class CodeLoopsError extends Error {
+  readonly status: number
+  readonly tag: string | undefined
+
+  constructor(status: number, body: unknown) {
+    const tag = typeof body === "object" && body !== null && "_tag" in body ? String(body._tag) : undefined
+    const detail =
+      typeof body === "object" && body !== null && "message" in body ? String(body.message) : JSON.stringify(body)
+    super(`${tag ?? "HTTP"} ${status}: ${detail ?? "no details"}`)
+    this.name = "CodeLoopsError"
+    this.status = status
+    this.tag = tag
+  }
+}
+
+export interface ClientOptions {
+  readonly baseUrl: string
+  readonly token?: string
+  /** Swap the transport, for example to call an in-process handler in tests. */
+  readonly fetch?: typeof fetch
+}
+
+interface Result<T> {
+  readonly data?: T
+  readonly error?: unknown
+  readonly response?: Response
+}
+
+const unwrap = async <T>(pending: Promise<Result<T>>): Promise<T> => {
+  const { data, error, response } = await pending
+  if (response === undefined || !response.ok || error !== undefined) {
+    throw new CodeLoopsError(response?.status ?? 0, error)
+  }
+  return data as T
+}
+
+type ListWire = NonNullable<SessionsListData["query"]>
+
+/** List filters. limit is a number here and a string on the wire. */
+export type ListQuery = Omit<ListWire, "limit"> & { readonly limit?: number }
+
+const numbers = <T extends Record<string, unknown>>(
+  query: T,
+): { [K in keyof T]: T[K] extends number | undefined ? string : T[K] } =>
+  Object.fromEntries(
+    Object.entries(query)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => [key, typeof value === "number" ? String(value) : value]),
+  ) as { [K in keyof T]: T[K] extends number | undefined ? string : T[K] }
+
+export const createCodeLoopsClient = (options: ClientOptions) => {
+  const client = createClient(
+    createConfig({
+      baseUrl: options.baseUrl.replace(/\/+$/, ""),
+      ...(options.token === undefined ? {} : { auth: options.token }),
+      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+    }),
+  )
+  return {
+    client,
+    health: () => unwrap(sdk.systemHealth({ client })),
+    me: () => unwrap(sdk.sessionsMe({ client })),
+    create: (body: CreateSession) => unwrap(sdk.sessionsCreate({ client, body })),
+    list: (query: ListQuery = {}) => unwrap(sdk.sessionsList({ client, query: numbers(query) })),
+    get: (id: string) => unwrap(sdk.sessionsGet({ client, path: { id } })),
+    update: (id: string, body: UpdateSession) => unwrap(sdk.sessionsUpdate({ client, path: { id }, body })),
+    append: (id: string, body: AppendEntries) => unwrap(sdk.sessionsAppend({ client, path: { id }, body })),
+    entries: (id: string, query: { after?: number; limit?: number } = {}) =>
+      unwrap(sdk.sessionsEntries({ client, path: { id }, query: numbers(query) })),
+    ndjson: (id: string) => unwrap(sdk.sessionsNdjson({ client, path: { id }, parseAs: "text" })),
+    handoff: (id: string, body: HandoffRequest) => unwrap(sdk.sessionsHandoff({ client, path: { id }, body })),
+    pickup: (id: string, body: PickupRequest) => unwrap(sdk.sessionsPickup({ client, path: { id }, body })),
+    findAndPickup: (body: FindAndPickup) => unwrap(sdk.sessionsFindAndPickup({ client, body })),
+    query: (body: QueryRequest) => unwrap(sdk.sessionsQuery({ client, body })),
+    listUsers: () => unwrap(sdk.usersList({ client })),
+    createUser: (body: CreateUser) => unwrap(sdk.usersCreate({ client, body })),
+  }
+}
+
+export type CodeLoopsClient = ReturnType<typeof createCodeLoopsClient>
