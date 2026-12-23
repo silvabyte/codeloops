@@ -7,7 +7,7 @@ bun install
 bun run check        # typecheck + Biome lint + all tests
 bun test             # tests only
 bun run format       # Biome format and safe fixes
-bun run gen          # regenerate openapi/openapi.json and packages/client/src/generated
+bun run gen          # regenerate openapi/openapi.json, packages/client/src/generated, skills/codeloops/SKILL.md
 bun run build        # compile dist/codeloops
 bun run codeloops -- serve --data /tmp/cl   # run the CLI from source
 bun run web:dev      # landing page dev server; see packages/web/README.md
@@ -43,7 +43,9 @@ bun run web:dev      # landing page dev server; see packages/web/README.md
 | `packages/server/src/trace.ts` | Request ids and the one-line-per-request log. |
 | `packages/server/src/ratelimit.ts` | Per-client token buckets, trusted client IP, 429 responses. |
 | `packages/cli/src/commands.ts` | CLI dispatch, session, init, serve, and admin commands. |
-| `packages/cli/src/account.ts` | `connect`, signup, login, keys, invites, the agent prompt. |
+| `packages/cli/src/account.ts` | `connect`, signup, login, keys, invites, `prompt`. |
+| `packages/cli/src/guide.ts` | Agent instructions and the agent skill. Source of `skills/codeloops/SKILL.md`. |
+| `packages/cli/src/help.ts` | Overview help and per-command help with examples. |
 | `packages/cli/src/config.ts` | Client config: per-tenant profiles and resolution order. |
 | `packages/cli/src/trace.ts` | CLI trace ids, `--debug`, and the CLI log file. |
 | `packages/web` | Static landing page (Bun HTML bundler). Not part of the binary. |

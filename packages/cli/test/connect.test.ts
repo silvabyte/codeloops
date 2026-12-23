@@ -237,6 +237,23 @@ describe("codeloops connect", () => {
     expect(back.stderr).toContain("via password")
   })
 
+  test("--write-instructions appends the instructions once and connect suggests a next step", async () => {
+    const laptop = await machine(server.url)
+    const repo = await tempDir("codeloops-repo-")
+    homes.push(repo)
+    const file = join(repo, "AGENTS.md")
+    await writeFile(file, "# Repo rules\n")
+    const args = ["connect", "--tenant", "teach-co", "--user", "tea", "--agent", "claude", "--password", "tea-password"]
+    const first = ok(await laptop.run([...args, "--write-instructions", file]))
+    expect(first.stderr).toContain(`appended CodeLoops instructions to ${file}`)
+    expect(first.stderr).toContain('Next: codeloops save --agent claude --title "first session"')
+    ok(await laptop.run([...args, "--write-instructions", file]))
+    const text = await readFile(file, "utf8")
+    expect(text).toStartWith("# Repo rules\n\n## CodeLoops")
+    expect(text.split("## CodeLoops").length).toBe(2)
+    expect(text).toContain("--tenant teach-co")
+  })
+
   test("example tenant names are refused with a hint", async () => {
     const laptop = await machine(server.url)
     const result = await laptop.run(["connect", "--tenant", "acme", "--user", "you", "--agent", "claude"])

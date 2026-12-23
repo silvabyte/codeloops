@@ -52,6 +52,8 @@ const options = {
   ttl: { type: "string" },
   signup: { type: "string" },
   debug: { type: "boolean" },
+  skill: { type: "boolean" },
+  "write-instructions": { type: "string" },
   help: { type: "boolean", short: "h" },
 } as const
 

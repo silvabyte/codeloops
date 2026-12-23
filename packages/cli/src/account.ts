@@ -8,37 +8,12 @@
  * agent instructions.
  */
 import { randomBytes } from "node:crypto"
+import { appendFile, readFile } from "node:fs/promises"
 import { CodeLoopsError, type IssuedToken } from "@codeloops/client"
 
 import { type Context, clientFor, connect, need, print, resolveTraced, UsageError } from "./cli-kit.ts"
 import { DEFAULT_URL, type Profile, pick, readConfig, removeProfile, saveProfile, writeConfig } from "./config.ts"
-
-/** Agent instructions. Filled in with the connection when one is known. */
-const agentPrompt = (who: { tenant?: string; user?: string; agent?: string } = {}): string => {
-  const tenant = who.tenant ?? "<tenant>"
-  const user = who.user ?? "<user>"
-  const agent = who.agent ?? "<you>"
-  const pinned =
-    who.tenant === undefined
-      ? ""
-      : `This work belongs to tenant \`${tenant}\`: pass \`--tenant ${tenant}\` on every command (or set CODELOOPS_TENANT=${tenant}).\n`
-  return `## CodeLoops (shared session history across agents)
-
-Use the \`codeloops\` CLI to save and resume work across agents (Claude, Codex, Cursor, Grok, ...).
-Always pass your own agent name with --agent (or set CODELOOPS_AGENT).
-${pinned}
-- Connect once per tenant: \`codeloops connect --tenant ${tenant} --user ${user} --agent ${agent}\`
-  If it asks for an invite code or password, ask the human for it and rerun with --invite or --password.
-  Several tenants (for example personal and work)? Add \`--tenant <tenant>\` to commands, or set CODELOOPS_TENANT.
-- Find earlier work: \`codeloops find "<topic>" [--from claude] [--project xyz]\`
-- Pick a session up with full context: \`codeloops pickup "<topic or session id>" --agent ${agent}\`
-  Read the printed briefing, then continue the work.
-- Record progress: \`codeloops append <id> --agent ${agent} --role assistant "<what you did>"\`
-- Before stopping, hand off: \`codeloops handoff <id> --agent ${agent} --to <next agent> --note "<state, next steps>"\`
-- Save a brand new session: \`codeloops save --agent ${agent} --title "<title>" --project <p> --note "<handoff note>"\`
-- Ad hoc questions: \`codeloops query '<jq filter>' --scope entries\`
-`
-}
+import { agentPrompt, PROMPT_HEADING, skill, type Who } from "./guide.ts"
 
 /** True when the key still authenticates against url. Other failures propagate. */
 const works = async (ctx: Context, url: string, token: string): Promise<boolean> => {
@@ -222,7 +197,34 @@ const finish = async (ctx: Context, t: Target, base: UserKey): Promise<void> => 
         `Change it with: codeloops passwd --password -\n\n`,
     )
   }
-  io.out(agentPrompt({ tenant: me.tenant, user: me.user, ...(me.agent === undefined ? {} : { agent: me.agent }) }))
+  const who = { tenant: me.tenant, user: me.user, ...(me.agent === undefined ? {} : { agent: me.agent }) }
+  const file = flags["write-instructions"]
+  if (file !== undefined) {
+    io.err(`${await writeInstructions(file, who)}\n`)
+  }
+  io.out(agentPrompt(who))
+  const agent = me.agent ?? "<you>"
+  io.err(
+    `\nNext: codeloops save --agent ${agent} --title "first session" --note "hello from ${agent}"\n` +
+      `${file === undefined ? "Teach every agent in this repo: codeloops prompt >> AGENTS.md\n" : ""}` +
+      "Check the connection any time: codeloops doctor\n",
+  )
+}
+
+/** Append the instructions to file unless it already has them. Returns what happened. */
+const writeInstructions = async (file: string, who: Who): Promise<string> => {
+  const existing = await readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") {
+      return ""
+    }
+    throw error
+  })
+  if (existing.includes(PROMPT_HEADING)) {
+    return `${file} already has CodeLoops instructions; left it unchanged.`
+  }
+  const separator = existing === "" ? "" : existing.endsWith("\n\n") ? "" : existing.endsWith("\n") ? "\n" : "\n\n"
+  await appendFile(file, `${separator}${agentPrompt(who)}`)
+  return `appended CodeLoops instructions to ${file}.`
 }
 
 /** Revoke every key a profile holds, best effort, using each key on itself. */
@@ -347,6 +349,10 @@ export const accountCommands: Record<string, (ctx: Context) => Promise<void>> = 
 
   async prompt(ctx) {
     const { io, flags } = ctx
+    if (flags.skill) {
+      io.out(skill())
+      return
+    }
     const { profile } = await resolveTraced(ctx).catch(() => ({ profile: undefined }))
     // Only an explicit --agent: this text is often appended to a file every agent reads.
     const agent = flags.agent

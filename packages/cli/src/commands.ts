@@ -19,59 +19,11 @@ import {
   UsageError,
 } from "./cli-kit.ts"
 import { configPath, defaultDataDir, NotConnected, readConfig, saveProfile } from "./config.ts"
+import { commandHelp, HELP } from "./help.ts"
 import { createTracer, safeFlags } from "./trace.ts"
 import { parseTranscript } from "./transcript.ts"
 
 const SESSION_ID = /^ses_[0-9a-z]{16,40}$/
-
-const HELP = `codeloops: the session layer for your AI agents
-
-Save a session in one agent, pick it up in another.
-
-Connect (agents start here)
-  codeloops connect --tenant T --user U --agent A [--url URL] [--invite CODE] [--password P]
-                    join tenant T as user U: reuses your saved login, else logs in or signs up,
-                    then issues this agent its own API key and prints agent instructions
-  codeloops signup --tenant T --user U [--password P] [--invite CODE] [--url URL]
-  codeloops login --tenant T --user U --password P [--url URL] | login --token KEY [--url URL]
-  codeloops use T | whoami | logout [--tenant T] | passwd --password P | prompt
-  codeloops keys [list] | keys create [--agent A] | keys revoke KEY_ID
-  codeloops invite [--admin] [--for USER] [--ttl HOURS] [--json]    tenant admins: invite a user or agent
-  codeloops sign METHOD URL|PATH [--file F|-]                        print a signed Authorization header for curl
-
-Sessions
-  codeloops save --title T [--project P] [--summary S] [--tag X]... [--shared]
-                 [--file F|-] [--note N] [--to AGENT]               create a session, import a transcript, hand off
-  codeloops append ID [TEXT...] [--role R] [--kind K] [--file F|-]  append entries
-  codeloops handoff ID --note N [--to AGENT]                        leave a note for the next agent
-  codeloops find [QUERY...] [--project P] [--from AGENT] [--tag X] [--all] [--json]
-  codeloops pickup ID|QUERY... [--project P] [--from AGENT] [--max N] [--json]
-  codeloops show ID [--json]          codeloops export ID          (raw NDJSON)
-  codeloops entries ID [--after N] [--limit N]
-  codeloops update ID [--title T] [--summary S] [--tag X]... [--shared|--private] [--archive|--reopen]
-  codeloops query FILTER [--scope sessions|entries|registry] [--session ID]... [--slurp]
-
-Server
-  codeloops init [--tenant T] [--user U] [--url URL] [--data DIR]   create a tenant + admin locally and connect
-  codeloops serve [--host H] [--port P] [--data DIR] [--signup invite|open]
-                    invite (default): private server, users join by invite code
-                    open: anyone can sign up and create a new tenant
-                    rate limits are per client address; CODELOOPS_RATE_LIMIT=off disables them
-  codeloops users list | users add USER [--admin] [--agent A]        (tenant admins, over REST)
-  codeloops admin tenants | admin tenant add T | admin user add T U [--admin] [--agent A]
-  codeloops admin invite T [--admin] [--for USER] | admin key issue T U [--agent A] | admin key revoke KEY_ID
-                                                                     (operator, local --data DIR)
-
-Debugging
-  codeloops doctor [--json]           check config, server, and API key; prints a trace id to grep for
-  --debug (or CODELOOPS_DEBUG=1)      print each step and HTTP call to stderr (never keys or passwords)
-  CLI log: ${"$"}CODELOOPS_LOG_FILE or ~/.local/state/codeloops/cli.log (CODELOOPS_LOG_FILE=off disables)
-  Server log: CODELOOPS_LOG_LEVEL=debug|info|warn|error, CODELOOPS_LOG_FORMAT=text|json (stderr)
-
-Common flags: --tenant T (or CODELOOPS_TENANT) picks a connection, --agent NAME (or CODELOOPS_AGENT),
---url, --token (an API key), --json. Passwords: --password P, --password - (stdin), or CODELOOPS_PASSWORD.
-Config: ${"$"}CODELOOPS_CONFIG or ~/.config/codeloops/config.json. Data: ${"$"}CODELOOPS_DATA or ~/.local/share/codeloops.
-`
 
 const line = (session: Session): string => {
   const project = session.project === undefined ? "" : ` [${session.project}]`
@@ -478,6 +430,17 @@ const sign = async (ctx: Context): Promise<void> => {
   io.out(`${await signRequest(signingKeyFor(token), { method, url, body })}\n`)
 }
 
+/** Every command the CLI dispatches. Each one has help in help.ts; a test checks it. */
+export const DISPATCHED: ReadonlyArray<string> = [
+  "init",
+  "serve",
+  "admin",
+  "doctor",
+  "sign",
+  ...Object.keys(sessionCommands),
+  ...Object.keys(accountCommands),
+]
+
 /** Run the CLI. Returns the process exit code. */
 export const run = async (argv: ReadonlyArray<string>, io: Io): Promise<number> => {
   let parsed: ReturnType<typeof parse>
@@ -488,8 +451,18 @@ export const run = async (argv: ReadonlyArray<string>, io: Io): Promise<number> 
     return 2
   }
   const [command, ...args] = parsed.positionals
-  if (command === undefined || parsed.values.help || command === "help") {
-    io.out(HELP)
+  if (command === undefined || command === "help") {
+    const topic = command === "help" ? args[0] : undefined
+    const text = topic === undefined ? HELP : commandHelp(topic)
+    if (text === undefined) {
+      io.err(`unknown command: ${topic}\n\n${HELP}`)
+      return 2
+    }
+    io.out(text)
+    return 0
+  }
+  if (parsed.values.help) {
+    io.out(commandHelp(command) ?? HELP)
     return 0
   }
   const trace = createTracer({ env: io.env, command, debug: parsed.values.debug ?? false, err: io.err })
