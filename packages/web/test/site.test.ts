@@ -133,10 +133,18 @@ describe("hand off and pick up", () => {
 
   test("each window shows what you say and the command the agent runs", () => {
     const flow = html.slice(html.indexOf("data-flow>"), html.indexOf('class="selfhost"'))
-    expect(flow).toMatch(/t--you">&gt; hand off .+ to Claude using CodeLoops</)
+    expect(flow).toContain('t--you">&gt; hand off the remove-cookies work to Claude using CodeLoops<')
     expect(flow).toContain("codeloops handoff ses_7Kq2 --agent codex --to claude --note")
-    expect(flow).toMatch(/t--you">&gt; pick up XYZ from CodeLoops</)
-    expect(flow).toContain("codeloops pickup xyz --from codex --agent claude")
+    expect(flow).toContain('say "pick up the remove-cookies work from CodeLoops."')
+    expect(flow).toContain('t--you">&gt; pick up the remove-cookies work from CodeLoops<')
+    expect(flow).toContain("codeloops pickup remove cookies --from codex --agent claude")
+  })
+
+  test("both windows name the work the same way", () => {
+    const flow = html.slice(html.indexOf("data-flow>"), html.indexOf('class="selfhost"'))
+    const said = [...flow.matchAll(/(?:hand off|pick up) (the [\w-]+ work)/g)].map((match) => match[1])
+    expect(said).toEqual(["the remove-cookies work", "the remove-cookies work", "the remove-cookies work"])
+    expect(flow.replaceAll("~/src/xyz", "")).not.toMatch(/xyz/i)
   })
 
   test("self-hosting is copyable code, with the binary first and then docker", () => {

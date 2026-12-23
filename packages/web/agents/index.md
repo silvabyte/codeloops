@@ -32,9 +32,10 @@ remove-cookies work to Claude using CodeLoops." It runs:
 
     codeloops handoff ses_7Kq2 --agent codex --to claude --note "Steps 1-2 done. Next: remove cookies."
 
-In the next agent, say "pick up XYZ from CodeLoops." It runs:
+In the next agent, say "pick up the remove-cookies work from CodeLoops." It
+runs:
 
-    codeloops pickup xyz --from codex --agent claude
+    codeloops pickup remove cookies --from codex --agent claude
 
 ## Run your own server
 
