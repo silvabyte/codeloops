@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build the codeloops binary, install it to ~/.local/bin, and (re)start the
 # codeloops-server systemd user unit. Safe to rerun after every pull.
+# After the first install, deploy/install-deploy.sh keeps it in sync with main.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

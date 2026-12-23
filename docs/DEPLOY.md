@@ -40,6 +40,68 @@ curl -s http://127.0.0.1:4777/health
 
 Debug logging and tracing a CLI run through the server: see [debugging](DEBUGGING.md).
 
+### Automatic redeploys
+
+`codeloops-deploy.timer` checks `main` every two minutes and redeploys the
+server when a new commit changes the binary. The host pulls; GitHub never
+connects to it, and no secrets live in GitHub. The repo is public, so a
+self-hosted runner with access to the live service is not used.
+
+Each run of [`deploy-api.sh`](../deploy/deploy-api.sh):
+
+1. Fetches `main` into `~/.local/state/codeloops-deploy/repo.git`.
+2. Skips the commit if nothing under `packages/{api,cli,client,server}`,
+   `package.json`, `bun.lock`, `tsconfig.json`, or `deploy/deploy-api.sh`
+   changed since the live commit. It records the commit without a restart.
+3. Waits until the `CI` workflow for that commit succeeded. A failed CI run is
+   never deployed.
+4. Builds the commit from `git archive` in a scratch dir, then starts the new
+   binary on `127.0.0.1:47780` with an empty temp data dir. It must answer
+   `/health`, or the live binary is never touched.
+5. Copies the live binary to `rollback`, swaps the new one in with an atomic
+   rename, restarts `codeloops-server`, and requires `/health` with the new
+   version, still healthy after 5 seconds.
+6. If that fails, it swaps `rollback` back in, restarts, and marks the commit
+   failed. The unit stays failed, without retrying, until a commit that changes
+   the server lands on `main`.
+
+The deploy unit cannot write `~/.local/share/codeloops` (`ProtectHome=read-only`).
+Storage is append-only NDJSON with no migrations, so rolling the binary back
+is always safe for data. A successful deploy also installs the new
+`deploy-api.sh` for the next run and keeps the three newest builds in
+`~/.local/state/codeloops-deploy/releases/`.
+
+Install once, after `install-server.sh`. It records `origin/main` (or the
+commit you pass) as live, so it does not restart the server:
+
+```sh
+git fetch && deploy/install-deploy.sh            # or: deploy/install-deploy.sh <live-sha>
+```
+
+Rerun it after changing `codeloops-deploy.service` or `codeloops-deploy.timer`.
+It keeps the recorded live commit.
+
+```sh
+systemctl --user list-timers codeloops-deploy.timer
+journalctl --user -u codeloops-deploy -f
+cat ~/.local/state/codeloops-deploy/deployed     # live commit
+cat ~/.local/state/codeloops-deploy/failed       # last commit that failed, if any
+systemctl --user start codeloops-deploy          # check now instead of waiting
+```
+
+Optional settings go in `~/.config/codeloops/deploy.env`: `GITHUB_TOKEN` (a
+read-only token, only to raise the GitHub API rate limit) and any
+`CODELOOPS_DEPLOY_*` variable from the top of `deploy-api.sh`. To pause
+redeploys: `systemctl --user stop codeloops-deploy.timer`.
+
+Roll back by hand to the previous binary:
+
+```sh
+install -m 755 ~/.local/state/codeloops-deploy/rollback ~/.local/bin/codeloops.new
+mv -f ~/.local/bin/codeloops.new ~/.local/bin/codeloops
+systemctl --user restart codeloops-server
+```
+
 ## Tunnel for api.codeloops.ai
 
 A separate, locally-managed tunnel named `codeloops-api`. It does not share

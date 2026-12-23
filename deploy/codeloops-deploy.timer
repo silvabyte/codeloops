@@ -1,0 +1,11 @@
+# Checks main for a new API build every two minutes.
+[Unit]
+Description=Check main for a new CodeLoops API build
+
+[Timer]
+OnCalendar=*:0/2
+RandomizedDelaySec=15s
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target
