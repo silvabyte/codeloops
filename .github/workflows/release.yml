@@ -1,0 +1,88 @@
+name: Release
+
+# Push a tag like v0.6.0 (matching package.json) to publish binaries.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            targets: linux-x64 linux-arm64
+          - os: macos-latest
+            targets: darwin-arm64 darwin-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.3
+      - name: Tag matches package.json
+        run: |
+          version=$(bun -e 'console.log((await Bun.file("package.json").json()).version)')
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match package.json $version"; exit 1; }
+      - run: bun install --frozen-lockfile
+      - run: bun scripts/release-assets.ts build ${{ matrix.targets }}
+      - name: Smoke test the native build
+        run: |
+          case "$RUNNER_OS-$(uname -m)" in
+            Linux-x86_64) t=linux-x64 ;;
+            macOS-arm64) t=darwin-arm64 ;;
+          esac
+          mkdir -p /tmp/smoke && tar -xzf "dist/release/codeloops-$t.tar.gz" -C /tmp/smoke
+          /tmp/smoke/codeloops --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.os }}
+          path: dist/release/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.3
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist/release
+          merge-multiple: true
+      - run: bun scripts/release-assets.ts sums
+      - name: Test install.sh against the release assets
+        run: |
+          CODELOOPS_DOWNLOAD_URL="file://$PWD/dist/release" CODELOOPS_HOME="$RUNNER_TEMP/cl" \
+            CODELOOPS_BIN_DIR="$RUNNER_TEMP/bin" sh scripts/install.sh
+          "$RUNNER_TEMP/bin/codeloops" --version
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/release/*.tar.gz dist/release/SHA256SUMS.txt \
+            --title "$GITHUB_REF_NAME" --generate-notes --latest --verify-tag
+      - name: Update the Homebrew tap
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then echo "HOMEBREW_TAP_TOKEN not set; skipping the tap"; exit 0; fi
+          version="${GITHUB_REF_NAME#v}"
+          git clone "https://x-access-token:$TAP_TOKEN@github.com/silvabyte/homebrew-tap.git" tap
+          mkdir -p tap/Formula
+          bun scripts/release-assets.ts formula "$version" > tap/Formula/codeloops.rb
+          cd tap
+          git config user.name "codeloops release"
+          git config user.email "actions@users.noreply.github.com"
+          git add Formula/codeloops.rb
+          git commit -m "codeloops $version"
+          git push

@@ -2,9 +2,13 @@ import { describe, expect, test } from "bun:test"
 import { mkdtemp, readdir, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { buildSite } from "../src/build.ts"
+import { VERSION } from "@codeloops/api"
+import { parseApiKey, signatureFor } from "@codeloops/api/signing"
+import { skill } from "../../cli/src/guide.ts"
+import { agentFiles, buildSite, headers, parseChangelog } from "../src/build.ts"
 import { isAgentId, MARKS } from "../src/icons.ts"
 import { type Frame, loopSegments, pingPong, pointOnLoop, sample, typed, visibility, within } from "../src/motion.ts"
+import { nameSlug, PLACEHOLDER_NAME } from "../src/onboard.ts"
 import { AGENTS, packetFrames, ringPoint, SCENES, sceneAt, T } from "../src/story.ts"
 
 const html = await Bun.file(join(import.meta.dir, "..", "index.html")).text()
@@ -82,12 +86,123 @@ describe("story", () => {
   })
 })
 
+describe("onboarding", () => {
+  test("the page leads with an agent prompt, then agent and terminal setup, verify, works with, and limits", () => {
+    const order = [
+      "data-copy-text>Read https://codeloops.ai/llms.txt",
+      'id="start"',
+      'data-tab="agent"',
+      'id="verify"',
+      'id="works"',
+      'id="limits"',
+      'id="faq"',
+    ]
+    const at = order.map((marker) => html.indexOf(marker))
+    for (const index of at) expect(index).toBeGreaterThan(-1)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(html.indexOf('data-tab="agent"')).toBeLessThan(html.indexOf('data-tab="terminal"'))
+    expect(html).toContain("curl -fsSL https://codeloops.ai/install.sh | sh")
+    expect(html).not.toContain("git clone")
+    expect(html).not.toContain("tenant acme")
+  })
+
+  test("the limits block states the current version", () => {
+    const [major, minor] = VERSION.split(".")
+    expect(html).toContain(`Version ${major}.${minor}, pre-1.0.`)
+  })
+
+  test("the name field makes a valid tenant slug, and the placeholder is a reserved name", () => {
+    expect(nameSlug("Mat Silva")).toBe("mat-silva")
+    expect(nameSlug("  José's Shop! ")).toBe("jose-s-shop")
+    expect(nameSlug("")).toBe(PLACEHOLDER_NAME)
+    expect(nameSlug("---")).toBe(PLACEHOLDER_NAME)
+    expect(nameSlug("x".repeat(80))).toHaveLength(40)
+  })
+})
+
 describe("icons", () => {
   test("every agent and every icon slot in the markup has a brand mark", () => {
     for (const agent of AGENTS) expect(MARKS[agent.id].path.length).toBeGreaterThan(0)
     const slots = [...html.matchAll(/data-icon="([^"]+)"/g)].map((m) => m[1] ?? "")
     expect(slots.length).toBeGreaterThan(0)
     for (const id of slots) expect(isAgentId(id)).toBe(true)
+  })
+})
+
+describe("agent files", () => {
+  const files = agentFiles()
+
+  test("llms.txt is a short policy: consent, stop conditions, and a definition of done", async () => {
+    const llms = (await files)["llms.txt"] ?? ""
+    expect(llms).toStartWith("# CodeLoops\n\n> ")
+    expect(llms).toContain("Ask the human before running an installer.")
+    expect(llms).toContain("If there is no\nbuild for this platform, stop and say so.")
+    expect(llms).toContain("Never invent\nthem")
+    expect(llms).toContain("## Done means")
+    expect(llms).not.toContain("{{VERSION}}")
+  })
+
+  test("every file follows the docs rules and every codeloops.ai link points at a file we ship", async () => {
+    const all = await files
+    const shipped = new Set([...Object.keys(all), "install.sh", ""])
+    for (const [path, body] of Object.entries(all)) {
+      expect(body, path).not.toContain("\u2014")
+      for (const [, link] of body.matchAll(/https:\/\/codeloops\.ai\/([\w.-]*[\w-])?/g)) {
+        expect(shipped.has(link ?? ""), `${path} links /${link}`).toBe(true)
+      }
+    }
+  })
+
+  test("skill.md is the CLI's skill, and llms-full.txt holds every file", async () => {
+    const all = await files
+    expect(all["skill.md"]).toBe(skill())
+    for (const path of ["llms.txt", "cli.md", "api.md", "signing.md", "skill.md"]) {
+      expect(all["llms-full.txt"]).toContain(`<!-- https://codeloops.ai/${path} -->`)
+    }
+    expect(all["cli.md"]).toContain("## connect\n\n```text\nusage: codeloops connect")
+  })
+
+  test("the signing guide's test vector is correct", async () => {
+    const guide = (await files)["signing.md"] ?? ""
+    const field = (name: string) => guide.match(new RegExp(`^ {4}${name} +([^=\\s]\\S*)`, "m"))?.[1] ?? ""
+    const key = parseApiKey(field("apiKey"))
+    if (key === undefined) throw new Error("signing.md has no valid apiKey")
+    const signature = await signatureFor(key, {
+      method: "POST",
+      url: "https://api.example.test/v1/sessions?limit=5",
+      body: new TextEncoder().encode('{"title":"x"}'),
+      timestamp: Number(field("timestamp")),
+      nonce: field("nonce"),
+    })
+    expect(signature).toBe(field("signature"))
+  })
+
+  test("the changelog feed parses releases and flags breaking changes", () => {
+    const feed = parseChangelog(
+      "# Changelog\n\n## 1.2.0: Big one (2026-12-01)\n\n- Added a thing\n  across lines.\n- Breaking: removed X.\n\n## Before 1.0\n\ntext\n",
+    )
+    expect(feed).toEqual({
+      schema: 1,
+      tool: "codeloops",
+      releases: [
+        {
+          version: "1.2.0",
+          headline: "Big one",
+          date: "2026-12-01",
+          items: [
+            { type: "change", text: "Added a thing across lines." },
+            { type: "breaking", text: "Breaking: removed X." },
+          ],
+        },
+      ],
+    })
+  })
+
+  test("the CSP pins every inline script by hash", () => {
+    const csp = headers('<script>document.documentElement.classList.add("js")</script><script src="./a.js"></script>')
+    expect(csp).toContain("script-src 'self' 'sha256-")
+    expect(csp.match(/sha256-/g)?.length).toBe(1)
+    expect(csp).toContain("/*.md\n  Content-Type: text/markdown; charset=utf-8")
   })
 })
 
@@ -105,6 +220,26 @@ describe("build", () => {
         expect(built).toContain(`./${name}`)
       }
       expect(built).not.toContain("src/main.ts")
+      expect(built).not.toContain("fonts.googleapis.com")
+      expect(built).toContain('href="./fonts/fonts.css"')
+      expect(built).toContain('content="https://codeloops.ai/og.png"')
+      for (const file of [
+        "404.html",
+        "llms.txt",
+        "llms-full.txt",
+        "index.md",
+        "skill.md",
+        "install.sh",
+        "_headers",
+        "og.png",
+      ]) {
+        expect(files).toContain(file)
+      }
+      const css = files.find((f) => f.endsWith(".css")) ?? ""
+      expect((await Bun.file(join(dir, css)).text()).length).toBeLessThan(60_000)
+      const inline = built.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? ""
+      const hash = new Bun.CryptoHasher("sha256").update(inline).digest("base64")
+      expect(await Bun.file(join(dir, "_headers")).text()).toContain(`'sha256-${hash}'`)
     } finally {
       await rm(dir, { recursive: true, force: true })
     }

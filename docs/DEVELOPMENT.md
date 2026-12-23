@@ -1,13 +1,13 @@
 # Development
 
-Requirements: Bun 1.3+, jq 1.7+.
+Requirements: Bun 1.3+, jq 1.7+ (the server runs jq for queries).
 
 ```sh
 bun install
 bun run check        # typecheck + Biome lint + all tests
 bun test             # tests only
 bun run format       # Biome format and safe fixes
-bun run gen          # regenerate openapi/openapi.json and packages/client/src/generated
+bun run gen          # regenerate openapi/openapi.json, packages/client/src/generated, skills/codeloops/SKILL.md
 bun run build        # compile dist/codeloops
 bun run codeloops -- serve --data /tmp/cl   # run the CLI from source
 bun run web:dev      # landing page dev server; see packages/web/README.md
@@ -36,16 +36,22 @@ bun run web:dev      # landing page dev server; see packages/web/README.md
 | `packages/server/src/ndjson.ts` | Append-only NDJSON I/O. |
 | `packages/server/src/jq.ts` | Sandboxed jq runner. |
 | `packages/server/src/context.ts` | Markdown pickup briefing. |
-| `packages/server/src/http.ts` | Effect handlers and auth middleware. |
+| `packages/server/src/http.ts` | Effect handlers, auth middleware, the API index, `/docs`, and `/docs.md`. |
+| `packages/server/src/apidocs.ts` | Markdown API reference rendered from the OpenAPI spec. |
 | `packages/server/src/signing.ts` | Signed request verification and the nonce cache. |
 | `packages/server/src/log.ts` | Structured server logs and secret redaction. |
 | `packages/server/src/trace.ts` | Request ids and the one-line-per-request log. |
 | `packages/server/src/ratelimit.ts` | Per-client token buckets, trusted client IP, 429 responses. |
 | `packages/cli/src/commands.ts` | CLI dispatch, session, init, serve, and admin commands. |
-| `packages/cli/src/account.ts` | `connect`, signup, login, keys, invites, the agent prompt. |
+| `packages/cli/src/account.ts` | `connect`, signup, login, keys, invites, `prompt`. |
+| `packages/cli/src/guide.ts` | Agent instructions and the agent skill. Source of `skills/codeloops/SKILL.md`. |
+| `packages/cli/src/help.ts` | Overview help and per-command help with examples. |
 | `packages/cli/src/config.ts` | Client config: per-tenant profiles and resolution order. |
 | `packages/cli/src/trace.ts` | CLI trace ids, `--debug`, and the CLI log file. |
 | `packages/web` | Static landing page (Bun HTML bundler). Not part of the binary. |
+| `scripts/install.sh` | The installer served at codeloops.ai/install.sh. |
+| `scripts/release-assets.ts` | Release archives, `SHA256SUMS.txt`, and the Homebrew formula. See [deploy](DEPLOY.md#releases). |
+| `skills/codeloops/SKILL.md` | Generated agent skill (`bun run gen`). |
 | `deploy/` | systemd units, tunnel config, and install script for api.codeloops.ai. See [deploy](DEPLOY.md). |
 | `test/helpers.ts` | Isolated servers, users, and CLI subprocesses for tests. |
 
@@ -64,8 +70,9 @@ bun run web:dev      # landing page dev server; see packages/web/README.md
 | `packages/client/test/client.test.ts` | Generated client against a live server. |
 | `packages/cli/test/cli.test.ts` | CLI commands as subprocesses. |
 | `packages/cli/test/connect.test.ts` | Agent onboarding: connect, per-agent keys, two tenants, invites, logout. |
-| `packages/web/test/site.test.ts` | Landing page motion math, story timing, copy rules, static build. |
+| `packages/web/test/site.test.ts` | Landing page motion math, story timing, copy rules, onboarding order, agent files, signing vector, CSP, static build. |
 | `test/tracing.e2e.test.ts` | CLI trace ids in server logs, doctor, no secrets in either log. |
+| `test/install.test.ts` | `scripts/install.sh` against fake releases: checksums, archive checks, symlinks, platforms; the Homebrew formula. |
 | `test/handoff.e2e.test.ts` | Claude to Grok to Codex to Claude handoff against `codeloops serve`. |
 
 Tests use temporary data, config, and HOME directories and never touch

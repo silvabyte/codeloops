@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AccountCreateKeyData, AccountCreateKeyErrors, AccountCreateKeyResponses, AccountKeysData, AccountKeysErrors, AccountKeysResponses, AccountRevokeKeyData, AccountRevokeKeyErrors, AccountRevokeKeyResponses, AccountSetPasswordData, AccountSetPasswordErrors, AccountSetPasswordResponses, AuthLoginData, AuthLoginErrors, AuthLoginResponses, AuthSignupData, AuthSignupErrors, AuthSignupResponses, SessionsAppendData, SessionsAppendErrors, SessionsAppendResponses, SessionsCreateData, SessionsCreateErrors, SessionsCreateResponses, SessionsEntriesData, SessionsEntriesErrors, SessionsEntriesResponses, SessionsFindAndPickupData, SessionsFindAndPickupErrors, SessionsFindAndPickupResponses, SessionsGetData, SessionsGetErrors, SessionsGetResponses, SessionsHandoffData, SessionsHandoffErrors, SessionsHandoffResponses, SessionsListData, SessionsListErrors, SessionsListResponses, SessionsMeData, SessionsMeErrors, SessionsMeResponses, SessionsNdjsonData, SessionsNdjsonErrors, SessionsNdjsonResponses, SessionsPickupData, SessionsPickupErrors, SessionsPickupResponses, SessionsQueryData, SessionsQueryErrors, SessionsQueryResponses, SessionsUpdateData, SessionsUpdateErrors, SessionsUpdateResponses, SystemHealthData, SystemHealthResponses, UsersCreateData, UsersCreateErrors, UsersCreateResponses, UsersInviteData, UsersInviteErrors, UsersInviteResponses, UsersListData, UsersListErrors, UsersListResponses } from './types.gen';
+import type { AccountCreateKeyData, AccountCreateKeyErrors, AccountCreateKeyResponses, AccountKeysData, AccountKeysErrors, AccountKeysResponses, AccountRevokeKeyData, AccountRevokeKeyErrors, AccountRevokeKeyResponses, AccountSetPasswordData, AccountSetPasswordErrors, AccountSetPasswordResponses, AuthLoginData, AuthLoginErrors, AuthLoginResponses, AuthSignupData, AuthSignupErrors, AuthSignupResponses, SessionsAppendData, SessionsAppendErrors, SessionsAppendResponses, SessionsCreateData, SessionsCreateErrors, SessionsCreateResponses, SessionsEntriesData, SessionsEntriesErrors, SessionsEntriesResponses, SessionsFindAndPickupData, SessionsFindAndPickupErrors, SessionsFindAndPickupResponses, SessionsGetData, SessionsGetErrors, SessionsGetResponses, SessionsHandoffData, SessionsHandoffErrors, SessionsHandoffResponses, SessionsListData, SessionsListErrors, SessionsListResponses, SessionsMeData, SessionsMeErrors, SessionsMeResponses, SessionsNdjsonData, SessionsNdjsonErrors, SessionsNdjsonResponses, SessionsPickupData, SessionsPickupErrors, SessionsPickupResponses, SessionsQueryData, SessionsQueryErrors, SessionsQueryResponses, SessionsUpdateData, SessionsUpdateErrors, SessionsUpdateResponses, SystemHealthData, SystemHealthResponses, SystemIndexData, SystemIndexResponses, UsersCreateData, UsersCreateErrors, UsersCreateResponses, UsersInviteData, UsersInviteErrors, UsersInviteResponses, UsersListData, UsersListErrors, UsersListResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -18,10 +18,22 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
+/**
+ * API index
+ *
+ * What this server is, its version, and links to the docs, spec, and signing guide. No auth.
+ */
+export const systemIndex = <ThrowOnError extends boolean = false>(options?: Options<SystemIndexData, ThrowOnError>): RequestResult<SystemIndexResponses, unknown, ThrowOnError> => (options?.client ?? client).get<SystemIndexResponses, unknown, ThrowOnError>({ url: '/', ...options });
+
+/**
+ * Health and signup mode
+ */
 export const systemHealth = <ThrowOnError extends boolean = false>(options?: Options<SystemHealthData, ThrowOnError>): RequestResult<SystemHealthResponses, unknown, ThrowOnError> => (options?.client ?? client).get<SystemHealthResponses, unknown, ThrowOnError>({ url: '/health', ...options });
 
 /**
- * Create an account and get an API key. No auth. Without invite, creates a new tenant and makes you its admin (servers in open signup mode only). With an invite code, joins the tenant that issued it. Rate limited per client address; a 429 carries Retry-After.
+ * Sign up
+ *
+ * Create an account and get an API key. No auth. Without invite, creates a new tenant and makes you its admin (servers in open signup mode only); this needs a password, and example names such as acme, demo, and test are reserved. With an invite code, joins the tenant that issued it. Rate limited per client address; a 429 carries Retry-After.
  */
 export const authSignup = <ThrowOnError extends boolean = false>(options: Options<AuthSignupData, ThrowOnError>): RequestResult<AuthSignupResponses, AuthSignupErrors, ThrowOnError> => (options.client ?? client).post<AuthSignupResponses, AuthSignupErrors, ThrowOnError>({
     url: '/v1/signup',
@@ -33,6 +45,8 @@ export const authSignup = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
+ * Log in with a password
+ *
  * Exchange tenant, user, and password for a new API key. No auth.
  */
 export const authLogin = <ThrowOnError extends boolean = false>(options: Options<AuthLoginData, ThrowOnError>): RequestResult<AuthLoginResponses, AuthLoginErrors, ThrowOnError> => (options.client ?? client).post<AuthLoginResponses, AuthLoginErrors, ThrowOnError>({
@@ -45,16 +59,22 @@ export const authLogin = <ThrowOnError extends boolean = false>(options: Options
 });
 
 /**
+ * Who am I
+ *
  * Who the API key belongs to.
  */
 export const sessionsMe = <ThrowOnError extends boolean = false>(options?: Options<SessionsMeData, ThrowOnError>): RequestResult<SessionsMeResponses, SessionsMeErrors, ThrowOnError> => (options?.client ?? client).get<SessionsMeResponses, SessionsMeErrors, ThrowOnError>({ url: '/v1/me', ...options });
 
 /**
+ * Find sessions
+ *
  * Find visible sessions, newest first. q matches title, project, summary, tags, agents, handoff notes, and entry text.
  */
 export const sessionsList = <ThrowOnError extends boolean = false>(options?: Options<SessionsListData, ThrowOnError>): RequestResult<SessionsListResponses, SessionsListErrors, ThrowOnError> => (options?.client ?? client).get<SessionsListResponses, SessionsListErrors, ThrowOnError>({ url: '/v1/sessions', ...options });
 
 /**
+ * Save a session
+ *
  * Create a session, optionally with its first entries.
  */
 export const sessionsCreate = <ThrowOnError extends boolean = false>(options: Options<SessionsCreateData, ThrowOnError>): RequestResult<SessionsCreateResponses, SessionsCreateErrors, ThrowOnError> => (options.client ?? client).post<SessionsCreateResponses, SessionsCreateErrors, ThrowOnError>({
@@ -66,9 +86,14 @@ export const sessionsCreate = <ThrowOnError extends boolean = false>(options: Op
     }
 });
 
+/**
+ * Get a session
+ */
 export const sessionsGet = <ThrowOnError extends boolean = false>(options: Options<SessionsGetData, ThrowOnError>): RequestResult<SessionsGetResponses, SessionsGetErrors, ThrowOnError> => (options.client ?? client).get<SessionsGetResponses, SessionsGetErrors, ThrowOnError>({ url: '/v1/sessions/{id}', ...options });
 
 /**
+ * Update or archive a session
+ *
  * Update metadata or archive. Appends a registry event; nothing is overwritten.
  */
 export const sessionsUpdate = <ThrowOnError extends boolean = false>(options: Options<SessionsUpdateData, ThrowOnError>): RequestResult<SessionsUpdateResponses, SessionsUpdateErrors, ThrowOnError> => (options.client ?? client).patch<SessionsUpdateResponses, SessionsUpdateErrors, ThrowOnError>({
@@ -80,9 +105,14 @@ export const sessionsUpdate = <ThrowOnError extends boolean = false>(options: Op
     }
 });
 
+/**
+ * Page through entries
+ */
 export const sessionsEntries = <ThrowOnError extends boolean = false>(options: Options<SessionsEntriesData, ThrowOnError>): RequestResult<SessionsEntriesResponses, SessionsEntriesErrors, ThrowOnError> => (options.client ?? client).get<SessionsEntriesResponses, SessionsEntriesErrors, ThrowOnError>({ url: '/v1/sessions/{id}/entries', ...options });
 
 /**
+ * Append entries
+ *
  * Append entries to the session log. Entries are immutable.
  */
 export const sessionsAppend = <ThrowOnError extends boolean = false>(options: Options<SessionsAppendData, ThrowOnError>): RequestResult<SessionsAppendResponses, SessionsAppendErrors, ThrowOnError> => (options.client ?? client).post<SessionsAppendResponses, SessionsAppendErrors, ThrowOnError>({
@@ -95,11 +125,15 @@ export const sessionsAppend = <ThrowOnError extends boolean = false>(options: Op
 });
 
 /**
+ * Export raw NDJSON
+ *
  * The raw session log, one JSON entry per line.
  */
 export const sessionsNdjson = <ThrowOnError extends boolean = false>(options: Options<SessionsNdjsonData, ThrowOnError>): RequestResult<SessionsNdjsonResponses, SessionsNdjsonErrors, ThrowOnError> => (options.client ?? client).get<SessionsNdjsonResponses, SessionsNdjsonErrors, ThrowOnError>({ url: '/v1/sessions/{id}/ndjson', ...options });
 
 /**
+ * Hand off
+ *
  * Leave a handoff note so another agent can continue.
  */
 export const sessionsHandoff = <ThrowOnError extends boolean = false>(options: Options<SessionsHandoffData, ThrowOnError>): RequestResult<SessionsHandoffResponses, SessionsHandoffErrors, ThrowOnError> => (options.client ?? client).post<SessionsHandoffResponses, SessionsHandoffErrors, ThrowOnError>({
@@ -112,6 +146,8 @@ export const sessionsHandoff = <ThrowOnError extends boolean = false>(options: O
 });
 
 /**
+ * Pick up a session
+ *
  * Get the full context to continue a session and record that this agent picked it up.
  */
 export const sessionsPickup = <ThrowOnError extends boolean = false>(options: Options<SessionsPickupData, ThrowOnError>): RequestResult<SessionsPickupResponses, SessionsPickupErrors, ThrowOnError> => (options.client ?? client).post<SessionsPickupResponses, SessionsPickupErrors, ThrowOnError>({
@@ -124,6 +160,8 @@ export const sessionsPickup = <ThrowOnError extends boolean = false>(options: Op
 });
 
 /**
+ * Find and pick up
+ *
  * One call for "pick up my XYZ session from Claude": finds the best visible match and picks it up.
  */
 export const sessionsFindAndPickup = <ThrowOnError extends boolean = false>(options: Options<SessionsFindAndPickupData, ThrowOnError>): RequestResult<SessionsFindAndPickupResponses, SessionsFindAndPickupErrors, ThrowOnError> => (options.client ?? client).post<SessionsFindAndPickupResponses, SessionsFindAndPickupErrors, ThrowOnError>({
@@ -136,6 +174,8 @@ export const sessionsFindAndPickup = <ThrowOnError extends boolean = false>(opti
 });
 
 /**
+ * Run a jq query
+ *
  * Run a jq filter over the NDJSON records the caller can see.
  */
 export const sessionsQuery = <ThrowOnError extends boolean = false>(options: Options<SessionsQueryData, ThrowOnError>): RequestResult<SessionsQueryResponses, SessionsQueryErrors, ThrowOnError> => (options.client ?? client).post<SessionsQueryResponses, SessionsQueryErrors, ThrowOnError>({
@@ -148,11 +188,15 @@ export const sessionsQuery = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
+ * List API keys
+ *
  * Active API keys: your own, or every key in the tenant for tenant admins.
  */
 export const accountKeys = <ThrowOnError extends boolean = false>(options?: Options<AccountKeysData, ThrowOnError>): RequestResult<AccountKeysResponses, AccountKeysErrors, ThrowOnError> => (options?.client ?? client).get<AccountKeysResponses, AccountKeysErrors, ThrowOnError>({ url: '/v1/keys', ...options });
 
 /**
+ * Issue an API key
+ *
  * Issue another API key for yourself, for example one per agent.
  */
 export const accountCreateKey = <ThrowOnError extends boolean = false>(options: Options<AccountCreateKeyData, ThrowOnError>): RequestResult<AccountCreateKeyResponses, AccountCreateKeyErrors, ThrowOnError> => (options.client ?? client).post<AccountCreateKeyResponses, AccountCreateKeyErrors, ThrowOnError>({
@@ -165,11 +209,15 @@ export const accountCreateKey = <ThrowOnError extends boolean = false>(options: 
 });
 
 /**
+ * Revoke an API key
+ *
  * Revoke an API key. Members revoke their own keys; tenant admins revoke any key in the tenant.
  */
 export const accountRevokeKey = <ThrowOnError extends boolean = false>(options: Options<AccountRevokeKeyData, ThrowOnError>): RequestResult<AccountRevokeKeyResponses, AccountRevokeKeyErrors, ThrowOnError> => (options.client ?? client).post<AccountRevokeKeyResponses, AccountRevokeKeyErrors, ThrowOnError>({ url: '/v1/keys/{id}/revoke', ...options });
 
 /**
+ * Set your password
+ *
  * Set or change your password, so you can log in from a new machine.
  */
 export const accountSetPassword = <ThrowOnError extends boolean = false>(options: Options<AccountSetPasswordData, ThrowOnError>): RequestResult<AccountSetPasswordResponses, AccountSetPasswordErrors, ThrowOnError> => (options.client ?? client).post<AccountSetPasswordResponses, AccountSetPasswordErrors, ThrowOnError>({
@@ -181,9 +229,14 @@ export const accountSetPassword = <ThrowOnError extends boolean = false>(options
     }
 });
 
+/**
+ * List users
+ */
 export const usersList = <ThrowOnError extends boolean = false>(options?: Options<UsersListData, ThrowOnError>): RequestResult<UsersListResponses, UsersListErrors, ThrowOnError> => (options?.client ?? client).get<UsersListResponses, UsersListErrors, ThrowOnError>({ url: '/v1/users', ...options });
 
 /**
+ * Add a user
+ *
  * Tenant admins add users to their own tenant and receive an API key for them.
  */
 export const usersCreate = <ThrowOnError extends boolean = false>(options: Options<UsersCreateData, ThrowOnError>): RequestResult<UsersCreateResponses, UsersCreateErrors, ThrowOnError> => (options.client ?? client).post<UsersCreateResponses, UsersCreateErrors, ThrowOnError>({
@@ -196,6 +249,8 @@ export const usersCreate = <ThrowOnError extends boolean = false>(options: Optio
 });
 
 /**
+ * Create an invite
+ *
  * Tenant admins create a single-use invite code. Anyone holding it can sign up into this tenant.
  */
 export const usersInvite = <ThrowOnError extends boolean = false>(options: Options<UsersInviteData, ThrowOnError>): RequestResult<UsersInviteResponses, UsersInviteErrors, ThrowOnError> => (options.client ?? client).post<UsersInviteResponses, UsersInviteErrors, ThrowOnError>({

@@ -2,8 +2,11 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { readFile, rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { Pickup, Session } from "@codeloops/client"
-
+import { SKILL_PATH } from "../../../scripts/gen-skill.ts"
 import { addUser, runCli, startServer, type TestServer, tempDir } from "../../../test/helpers.ts"
+import { DISPATCHED } from "../src/commands.ts"
+import { agentPrompt, skill } from "../src/guide.ts"
+import { COMMAND_NAMES, commandHelp } from "../src/help.ts"
 
 let server: TestServer
 let home: string
@@ -39,6 +42,35 @@ describe("codeloops CLI", () => {
     expect((await cli(["save"])).stderr).toContain("--title")
     expect((await cli(["find", "--bogus"])).code).toBe(2)
     expect((await cli(["serve", "--signup", "sometimes"])).stderr).toContain("--signup must be invite or open")
+  })
+
+  test("every command has focused help with examples and exit codes", async () => {
+    expect([...COMMAND_NAMES].sort()).toEqual([...DISPATCHED].sort())
+    for (const name of COMMAND_NAMES) {
+      const text = commandHelp(name) ?? ""
+      expect(text).toStartWith(`usage: codeloops ${name}`)
+      expect(text).toContain("Examples:\n  codeloops")
+      expect(text).toContain("Exit codes:")
+      expect(text).not.toContain("\u2014")
+    }
+    const connect = await cli(["connect", "--help"])
+    expect(connect.code).toBe(0)
+    expect(connect.stdout).toStartWith("usage: codeloops connect")
+    expect(connect.stdout).not.toContain("codeloops pickup ID")
+    expect((await cli(["help", "pickup"])).stdout).toStartWith("usage: codeloops pickup")
+    expect((await cli(["help", "frobnicate"])).code).toBe(2)
+  })
+
+  test("prompt --skill prints the checked-in skill, which carries the same commands as prompt", async () => {
+    const printed = await cli(["prompt", "--skill"])
+    expect(printed.code).toBe(0)
+    expect(printed.stdout).toBe(skill())
+    expect(await readFile(SKILL_PATH, "utf8")).toBe(skill())
+    expect(skill()).toStartWith("---\nname: codeloops\ndescription: ")
+    const commandLine = agentPrompt()
+      .split("\n")
+      .find((line) => line.startsWith("- Pick a session up"))
+    expect(skill()).toContain(commandLine ?? "missing")
   })
 
   test("save from a Claude-style JSONL transcript, then find, show, export, entries", async () => {

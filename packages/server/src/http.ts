@@ -5,6 +5,7 @@ import {
   CurrentPrincipal,
   Forbidden,
   InvalidQuery,
+  LINKS,
   NotFound,
   RateLimited,
   type SignupMode,
@@ -13,10 +14,11 @@ import {
 } from "@codeloops/api"
 import { SIGNATURE_SCHEME } from "@codeloops/api/signing"
 import * as Effect from "effect/Effect"
-import { HttpServer, HttpServerRequest } from "effect/http"
-import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
+import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { HttpApiBuilder, HttpApiScalar, OpenApi } from "effect/http-api"
 import * as Layer from "effect/Layer"
 
+import { renderApiMarkdown } from "./apidocs.ts"
 import type { Directory } from "./directory.ts"
 import type { Jq } from "./jq.ts"
 import { type Fields, type Logger, scrub } from "./log.ts"
@@ -162,7 +164,25 @@ const authenticationLayer = ({ directory, nonces }: Services) =>
 
 const systemHandlers = ({ signup }: Services) =>
   HttpApiBuilder.group(CodeLoopsApi, "system", (handlers) =>
-    handlers.handle("health", () => Effect.succeed({ ok: true, version: VERSION, signup })),
+    handlers
+      .handle("index", () =>
+        Effect.succeed({
+          name: "CodeLoops",
+          description: "The session layer for your AI agents.",
+          version: VERSION,
+          signup,
+          links: {
+            docs: "/docs",
+            docsMarkdown: "/docs.md",
+            openapi: "/openapi.json",
+            health: "/health",
+            signing: LINKS.signing,
+            llms: LINKS.llms,
+            source: LINKS.source,
+          },
+        }),
+      )
+      .handle("health", () => Effect.succeed({ ok: true, version: VERSION, signup })),
   )
 
 const authHandlers = ({ directory, signup }: Services) =>
@@ -386,7 +406,24 @@ const userHandlers = ({ directory }: Services) =>
       ),
   )
 
-/** All HTTP routes: the API, /openapi.json, and interactive docs at /docs. */
+/** Scalar pinned to the version Effect bundles, loaded from jsDelivr so /docs stays a few KB. */
+export const SCALAR_VERSION = "1.81.0"
+
+/** /docs.md: the whole API as compact markdown, rendered once. */
+const markdownDocs = HttpRouter.use((router) => {
+  let body: string | undefined
+  return router.add("GET", "/docs.md", () => {
+    body ??= renderApiMarkdown(OpenApi.fromApi(CodeLoopsApi))
+    return Effect.succeed(
+      HttpServerResponse.text(body, {
+        contentType: "text/markdown; charset=utf-8",
+        headers: { "cache-control": "public, max-age=300" },
+      }),
+    )
+  })
+})
+
+/** All HTTP routes: the API and its index at /, /openapi.json, interactive docs at /docs, and /docs.md. */
 export const routes = (services: Services) =>
   Layer.mergeAll(
     HttpApiBuilder.layer(CodeLoopsApi, { openapiPath: "/openapi.json" }).pipe(
@@ -399,5 +436,6 @@ export const routes = (services: Services) =>
       ]),
       Layer.provide(authenticationLayer(services)),
     ),
-    HttpApiScalar.layer(CodeLoopsApi, { path: "/docs" }),
+    HttpApiScalar.layerCdn(CodeLoopsApi, { path: "/docs", version: SCALAR_VERSION }),
+    markdownDocs,
   ).pipe(Layer.provide(HttpServer.layerServices))

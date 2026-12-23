@@ -222,6 +222,45 @@ describe("codeloops connect", () => {
     expect(back.stderr).toContain("via password")
   })
 
+  test("a new tenant without --password gets a recovery password, shown once, that logs in elsewhere", async () => {
+    const laptop = await machine(server.url)
+    const created = ok(await laptop.run(["connect", "--tenant", "recover-co", "--user", "ria", "--agent", "codex"]))
+    const recovery = created.stderr.match(/shown once:\n\n {2}(\S+)\n/)?.[1]
+    expect(recovery?.length).toBe(24)
+    expect(created.stdout).not.toContain(recovery ?? "missing")
+    const again = ok(await laptop.run(["connect", "--tenant", "recover-co", "--user", "ria", "--agent", "codex"]))
+    expect(again.stderr).not.toContain("shown once")
+    const other = await machine(server.url)
+    const back = ok(
+      await other.run(["login", "--tenant", "recover-co", "--user", "ria", "--password", "-"], {}, `${recovery}\n`),
+    )
+    expect(back.stderr).toContain("via password")
+  })
+
+  test("--write-instructions appends the instructions once and connect suggests a next step", async () => {
+    const laptop = await machine(server.url)
+    const repo = await tempDir("codeloops-repo-")
+    homes.push(repo)
+    const file = join(repo, "AGENTS.md")
+    await writeFile(file, "# Repo rules\n")
+    const args = ["connect", "--tenant", "teach-co", "--user", "tea", "--agent", "claude", "--password", "tea-password"]
+    const first = ok(await laptop.run([...args, "--write-instructions", file]))
+    expect(first.stderr).toContain(`appended CodeLoops instructions to ${file}`)
+    expect(first.stderr).toContain('Next: codeloops save --agent claude --title "first session"')
+    ok(await laptop.run([...args, "--write-instructions", file]))
+    const text = await readFile(file, "utf8")
+    expect(text).toStartWith("# Repo rules\n\n## CodeLoops")
+    expect(text.split("## CodeLoops").length).toBe(2)
+    expect(text).toContain("--tenant teach-co")
+  })
+
+  test("example tenant names are refused with a hint", async () => {
+    const laptop = await machine(server.url)
+    const result = await laptop.run(["connect", "--tenant", "acme", "--user", "you", "--agent", "claude"])
+    expect(result.code).toBe(1)
+    expect(result.stderr).toContain("reserved for examples")
+  })
+
   test("invite-only servers refuse open signup and say how to join", async () => {
     const laptop = await machine(closed.url)
     const result = await laptop.run(["connect", "--tenant", "newco", "--user", "mat", "--agent", "claude"])

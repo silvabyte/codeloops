@@ -1,9 +1,9 @@
 # Changelog
 
-## 0.2.0: NDJSON session layer rewrite (unreleased)
+## 0.6.0: NDJSON session layer rewrite (unreleased)
 
 CodeLoops is rewritten from the ground up as the session layer for AI agents, on
-Bun + Effect. It replaces the Rust session-history service; see [Before 0.2.0](#before-020).
+Bun + Effect. It replaces the Rust session-history service; see [Before 0.6.0](#before-060).
 
 - Append-only NDJSON storage: one log per session, a registry log per tenant.
 - Multi-tenant, multi-user scoping with API keys, private and tenant-shared
@@ -37,12 +37,33 @@ Bun + Effect. It replaces the Rust session-history service; see [Before 0.2.0](#
   `RateLimited` with `Retry-After`. Client IP comes from `cf-connecting-ip` only
   when relayed by a loopback proxy. `CODELOOPS_RATE_LIMIT=off` disables them.
 - Landing page in `packages/web`: a scroll-driven story from the copy-paste
-  problem to a cross-agent handoff. Static build, deployable to any host.
+  problem to a cross-agent handoff, then agent-first setup (agent and terminal
+  tabs), a verify block, works-with, and limits and status. Static build,
+  deployable to any host.
+- Agent onboarding: one line to paste to an agent, pointing at
+  `codeloops.ai/llms.txt`, a short policy for agents (ask before installing,
+  stop on unsupported platforms, never invent tenants, done means `doctor`
+  passes). The site also serves `llms-full.txt`, markdown twins, `skill.md`,
+  `cli.md`, `api.md`, `signing.md` with a test vector, `changelog.json`, and a
+  real 404 for unknown paths.
+- Releases: compiled binaries for macOS and Linux with `SHA256SUMS.txt`,
+  `curl -fsSL https://codeloops.ai/install.sh | sh` (checksums verified fail
+  closed), an optional Homebrew tap, and `codeloops --version`.
+- CLI: `codeloops help CMD` and `CMD --help` with working examples and exit
+  codes, `prompt --skill` (the agent skill, also in `skills/codeloops/SKILL.md`),
+  `connect --write-instructions FILE`, and a suggested next step after connect.
+- API: `GET /` is an index, `GET /docs.md` is the API as markdown, `/docs` is a
+  few KB (Scalar from a pinned CDN build), and the spec lists servers and a
+  summary per operation.
+- Breaking: open signup needs a password to create a tenant (`connect`
+  generates one and shows it once), and refuses example names such as `acme`,
+  `demo`, and `test`.
 
-## Before 0.2.0
+## Before 0.6.0
 
 Earlier CodeLoops releases were different products and share no code with this
-one. Their history stays in git:
+one. The rewrite was versioned 0.2.0 during development and ships as 0.6.0, so
+its versions sort above the archived `v0.5.1` release. History stays in git:
 
 - Rust session-history service: last on `main` at
   [`f2ad837`](https://github.com/silvabyte/codeloops/tree/f2ad837), removed in `f4616d2`.

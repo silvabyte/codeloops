@@ -5,6 +5,12 @@ on:
     branches: [main]
     paths:
       - "packages/web/**"
+      - "packages/cli/src/guide.ts"
+      - "packages/cli/src/help.ts"
+      - "packages/api/src/**"
+      - "packages/server/src/apidocs.ts"
+      - "scripts/install.sh"
+      - "CHANGELOG.md"
       - "package.json"
       - "bun.lock"
       - ".github/workflows/deploy-web.yml"

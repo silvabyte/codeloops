@@ -64,10 +64,21 @@ describe("signup", () => {
   })
 
   test("nobody joins an existing tenant without an invite, even on an open server", async () => {
-    await signup(open, { tenant: "dovenmuehle", user: "mat" })
+    await signup(open, { tenant: "dovenmuehle", user: "mat", password: "correct horse" })
     const squat = await post(open, "/v1/signup", { tenant: "dovenmuehle", user: "mallory" })
     expect(squat.status).toBe(409)
     expect(squat.body).toMatchObject({ _tag: "Conflict" })
+  })
+
+  test("creating a tenant needs a password, and example names are reserved", async () => {
+    const bare = await post(open, "/v1/signup", { tenant: "no-password-co", user: "mat" })
+    expect(bare.status).toBe(403)
+    expect((bare.body as { message: string }).message).toContain("needs a password")
+    for (const tenant of ["acme", "demo", "test"]) {
+      const taken = await post(open, "/v1/signup", { tenant, user: "mat", password: "correct horse" })
+      expect(taken.status).toBe(403)
+      expect((taken.body as { message: string }).message).toContain("reserved for examples")
+    }
   })
 
   test("invite-only server: no invite, no account", async () => {
@@ -128,8 +139,8 @@ describe("login", () => {
     }
   })
 
-  test("a user can set a password with their key, then log in", async () => {
-    const key = (await signup(open, { tenant: "pwco", user: "pat" })).token
+  test("a user can change their password with their key, then log in", async () => {
+    const key = (await signup(open, { tenant: "pwco", user: "pat", password: "first password" })).token
     expect((await post(open, "/v1/me/password", { password: "short" }, key)).status).toBe(400)
     expect((await post(open, "/v1/me/password", { password: "long enough now" }, key)).status).toBe(204)
     const login = await post(open, "/v1/login", { tenant: "pwco", user: "pat", password: "long enough now" })
@@ -196,8 +207,16 @@ describe("self-service accounts keep tenants isolated", () => {
   test("the same user name in two signed-up tenants is two principals with separate data", async () => {
     const personal = (await post(open, "/v1/login", { tenant: "silvabyte", user: "mat", password: "correct horse" }))
       .body as Issued
-    const work = (await post(open, "/v1/keys", {}, (await signup(open, { tenant: "work-co", user: "mat" })).token))
-      .body as Issued
+    const work = (
+      await post(
+        open,
+        "/v1/keys",
+        {},
+        (
+          await signup(open, { tenant: "work-co", user: "mat", password: "correct horse" })
+        ).token,
+      )
+    ).body as Issued
 
     const create = async (token: string, title: string) =>
       (await post(open, "/v1/sessions", { title, agent: "claude", visibility: "tenant" }, token)).body as Session
@@ -219,7 +238,7 @@ describe("self-service accounts keep tenants isolated", () => {
   test("principals.ndjson only grows", async () => {
     const path = join(open.dataDir, "system", "principals.ndjson")
     const before = await Bun.file(path).text()
-    await signup(open, { tenant: "growth", user: "g" })
+    await signup(open, { tenant: "growth", user: "g", password: "correct horse" })
     const after = await Bun.file(path).text()
     expect(after.startsWith(before)).toBe(true)
     expect(after.length).toBeGreaterThan(before.length)

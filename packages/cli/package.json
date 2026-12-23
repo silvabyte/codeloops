@@ -1,6 +1,6 @@
 {
   "name": "@codeloops/cli",
-  "version": "0.2.0",
+  "version": "0.6.0",
   "description": "codeloops CLI: save, find, hand off, and pick up agent sessions.",
   "license": "MIT",
   "author": "Mat Silva / SilvaByte",

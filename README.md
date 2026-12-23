@@ -16,29 +16,45 @@ it from the CLI or the REST API. Multi-tenant and multi-user.
 
 ## Quick start
 
-You need [Bun](https://bun.sh) 1.3+ and [jq](https://jqlang.org) 1.7+.
+Paste this to any agent with a shell (Claude Code, Codex, Cursor, OpenCode):
+
+> Read https://codeloops.ai/llms.txt, install CodeLoops, and connect yourself.
+
+Or do it yourself. One binary for macOS (arm64, x64) and Linux (x64, arm64):
 
 ```sh
-git clone https://github.com/silvabyte/codeloops.git && cd codeloops
-bun install && bun run build     # builds one binary: dist/codeloops
-export PATH="$PWD/dist:$PATH"
-
-codeloops init --tenant silvabyte --user mat   # your tenant, you as admin, saved login
-codeloops serve &                # http://127.0.0.1:4777, API docs at /docs
+curl -fsSL https://codeloops.ai/install.sh | sh     # verifies SHA-256 sums; installs to ~/.codeloops
+codeloops connect --tenant <your-name> --user <you> --agent claude
+codeloops doctor                                    # every check says ok
 ```
 
-Prefer the hosted server? Skip `init` and `serve`, and connect with
-`--url https://api.codeloops.ai` (or set `CODELOOPS_URL=https://api.codeloops.ai`).
-Anyone can create a new tenant there.
+`connect` uses the hosted server, `https://api.codeloops.ai`, where anyone can
+create a tenant. A new tenant gets a password, printed once: keep it, it logs
+you in from another machine. Example names like `acme` are reserved.
 
-Prefer Docker? `docker build -t codeloops . && docker run -p 4777:4777 -v codeloops:/data -v codeloops-key:/key codeloops`
+**Run your own server** to keep sessions on your disk as plain files. The server
+needs [jq](https://jqlang.org) 1.7+ for queries; clients do not.
+
+```sh
+codeloops init --tenant <your-name> --user <you>   # your tenant, you as admin, saved login
+codeloops serve &                                  # http://127.0.0.1:4777, docs at /docs and /docs.md
+```
+
+Docker: `docker build -t codeloops . && docker run -p 4777:4777 -v codeloops:/data codeloops`
 (then `docker exec` into it for `codeloops admin` commands).
+
+From source: [Bun](https://bun.sh) 1.3+, then `bun install && bun run build`
+builds `dist/codeloops`. See [development](docs/DEVELOPMENT.md).
+
+**Agents** read [llms.txt](https://codeloops.ai/llms.txt), the
+[skill](skills/codeloops/SKILL.md) (`codeloops prompt --skill`), and
+`codeloops help <command>`.
 
 ## Connect your agents
 
 Tell any agent with a shell:
 
-> Connect yourself to codeloops for tenant silvabyte as user mat.
+> Connect yourself to CodeLoops for tenant silvabyte as user mat.
 
 The agent runs:
 
@@ -48,7 +64,8 @@ codeloops connect --tenant silvabyte --user mat --agent claude
 
 On a machine where you are already logged in, that is all. The agent gets its
 own API key (revocable on its own), joins the tenant's sessions, and prints the
-instructions it needs. On a new machine, add `--password -` (reads stdin) or an
+instructions it needs. Add `--write-instructions AGENTS.md` to save them where
+every agent in the repo reads them. On a new machine, add `--password -` (reads stdin) or an
 invite code.
 
 Keep work and side projects apart with one tenant each. Every session, query,

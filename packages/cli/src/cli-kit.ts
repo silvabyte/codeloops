@@ -52,7 +52,10 @@ const options = {
   ttl: { type: "string" },
   signup: { type: "string" },
   debug: { type: "boolean" },
+  skill: { type: "boolean" },
+  "write-instructions": { type: "string" },
   help: { type: "boolean", short: "h" },
+  version: { type: "boolean" },
 } as const
 
 export type Flags = ReturnType<typeof parse>["values"]

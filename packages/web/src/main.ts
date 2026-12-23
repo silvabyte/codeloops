@@ -13,6 +13,7 @@ import {
   visibility,
   within,
 } from "./motion.ts"
+import { mountOnboarding } from "./onboard.ts"
 import {
   AGENTS,
   agentFrames,
@@ -241,4 +242,5 @@ function mount(): void {
   update()
 }
 
+mountOnboarding()
 mount()

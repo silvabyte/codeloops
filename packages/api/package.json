@@ -1,6 +1,6 @@
 {
   "name": "@codeloops/api",
-  "version": "0.2.0",
+  "version": "0.6.0",
   "description": "CodeLoops HTTP contract: Effect schemas and HttpApi definition (source of the OpenAPI spec).",
   "license": "MIT",
   "author": "Mat Silva / SilvaByte",
