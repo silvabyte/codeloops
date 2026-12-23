@@ -7,6 +7,7 @@
  * agent its own API key, saves the connection as a profile, and prints the
  * agent instructions.
  */
+import { randomBytes } from "node:crypto"
 import { CodeLoopsError, type IssuedToken } from "@codeloops/client"
 
 import { type Context, clientFor, connect, need, print, resolveTraced, UsageError } from "./cli-kit.ts"
@@ -111,6 +112,23 @@ const signupFor = async (ctx: Context, t: Target, password?: string, invite?: st
   }
 }
 
+/** The user's key, how it was obtained, and a generated password to show once when a tenant was created. */
+interface UserKey {
+  readonly token: string
+  readonly via: string
+  readonly recovery?: string
+}
+
+/** A password for a new tenant when the caller gave none: 24 base64url characters, about 144 bits. */
+const recoveryPassword = (): string => randomBytes(18).toString("base64url")
+
+/** Create a new tenant on an open server. Generates a recovery password when none was given. */
+const createTenant = async (ctx: Context, t: Target, password: string | undefined): Promise<UserKey> => {
+  const recovery = password === undefined ? recoveryPassword() : undefined
+  const issued = await signupFor(ctx, t, password ?? recovery)
+  return { token: issued.token, via: "signup", ...(recovery === undefined ? {} : { recovery }) }
+}
+
 const loginFor = async (ctx: Context, t: Target, password: string): Promise<IssuedToken> =>
   clientFor(ctx, t.url).login({ tenant: t.tenant, user: t.user, password })
 
@@ -119,7 +137,7 @@ const loginFor = async (ctx: Context, t: Target, password: string): Promise<Issu
  * login, --invite, --password (signing up instead on an open server when the
  * login fails because the tenant is new), then open signup.
  */
-const userKey = async (ctx: Context, t: Target): Promise<{ token: string; via: string }> => {
+const userKey = async (ctx: Context, t: Target): Promise<UserKey> => {
   const { flags } = ctx
   if (flags.token !== undefined) {
     const me = await clientFor(ctx, t.url, flags.token).me()
@@ -145,14 +163,13 @@ const userKey = async (ctx: Context, t: Target): Promise<{ token: string; via: s
       if (!(open && error instanceof CodeLoopsError && error.status === 401)) {
         throw error
       }
-      const created = await signupFor(ctx, t, password).catch(() => {
+      return await createTenant(ctx, t, password).catch(() => {
         throw error
       })
-      return { token: created.token, via: "signup" }
     }
   }
   if (open) {
-    return { token: (await signupFor(ctx, t)).token, via: "signup" }
+    return createTenant(ctx, t, undefined)
   }
   throw new Error(`${t.url} is invite-only and you have no saved login for ${t.tenant}. ${joinHelp(t)}`)
 }
@@ -161,7 +178,7 @@ const userKey = async (ctx: Context, t: Target): Promise<{ token: string; via: s
  * Save the connection with the user's key, plus a key of the agent's own
  * when an agent is named (reused if it still works), and report.
  */
-const finish = async (ctx: Context, t: Target, base: { token: string; via: string }): Promise<void> => {
+const finish = async (ctx: Context, t: Target, base: UserKey): Promise<void> => {
   const { io, flags } = ctx
   const agents: Record<string, string> = { ...(t.saved?.token === base.token ? t.saved.agents : {}) }
   ctx.trace.note("connect.userKey", { via: base.via })
@@ -184,13 +201,27 @@ const finish = async (ctx: Context, t: Target, base: { token: string; via: strin
   const me = await clientFor(ctx, t.url, active).me()
   ctx.trace.note("connect.done", { tenant: me.tenant, user: me.user, role: me.role, agent: me.agent, keyId: me.keyId })
   if (flags.json) {
-    print(io, { ...me, url: t.url, via: base.via, config })
+    print(io, {
+      ...me,
+      url: t.url,
+      via: base.via,
+      config,
+      ...(base.recovery === undefined ? {} : { recoveryPassword: base.recovery }),
+    })
     return
   }
   io.err(
     `connected to ${t.url} as ${me.user} (${me.role}) in tenant ${me.tenant}` +
       `${me.agent === undefined ? "" : ` for agent ${me.agent}`} via ${base.via}. Config: ${config}\n\n`,
   )
+  if (base.recovery !== undefined) {
+    io.err(
+      `Created tenant ${me.tenant}. Its password, shown once:\n\n  ${base.recovery}\n\n` +
+        `Give it to the human to keep in a password manager. It logs ${me.user} in from another machine:\n` +
+        `  codeloops login --tenant ${me.tenant} --user ${me.user} --password -\n` +
+        `Change it with: codeloops passwd --password -\n\n`,
+    )
+  }
   io.out(agentPrompt({ tenant: me.tenant, user: me.user, ...(me.agent === undefined ? {} : { agent: me.agent }) }))
 }
 
@@ -219,8 +250,12 @@ export const accountCommands: Record<string, (ctx: Context) => Promise<void>> = 
 
   async signup(ctx) {
     const t = await target(ctx, "signup")
-    const issued = await signupFor(ctx, t, await passwordFrom(ctx), ctx.flags.invite)
-    await finish(ctx, { ...t, saved: undefined }, { token: issued.token, via: "signup" })
+    const password = await passwordFrom(ctx)
+    const key =
+      ctx.flags.invite === undefined
+        ? await createTenant(ctx, t, password)
+        : { token: (await signupFor(ctx, t, password, ctx.flags.invite)).token, via: "signup" }
+    await finish(ctx, { ...t, saved: undefined }, key)
   },
 
   async login(ctx) {

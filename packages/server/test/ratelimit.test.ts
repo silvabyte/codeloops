@@ -103,7 +103,7 @@ describe("rate limits over HTTP", () => {
   let server: TestServer
   const from = (ip: string) => ({ "cf-connecting-ip": ip })
   const signup = (tenant: string, ip: string) =>
-    server.call("POST", "/v1/signup", { body: { tenant, user: "mat" }, headers: from(ip) })
+    server.call("POST", "/v1/signup", { body: { tenant, user: "mat", password: "correct horse" }, headers: from(ip) })
 
   beforeAll(async () => {
     server = await startServer({ signup: "open" })
@@ -137,7 +137,9 @@ describe("rate limits over HTTP", () => {
   test("other addresses and the operator's own machine are unaffected", async () => {
     expect((await signup("neighbor", "198.51.100.11")).status).toBe(201)
     for (let i = 0; i < 8; i++) {
-      const local = await server.call("POST", "/v1/signup", { body: { tenant: `local-${i}`, user: "mat" } })
+      const local = await server.call("POST", "/v1/signup", {
+        body: { tenant: `local-${i}`, user: "mat", password: "correct horse" },
+      })
       expect(local.status).toBe(201)
     }
   })

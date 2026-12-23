@@ -67,11 +67,16 @@ Archive with `PATCH {status: "archived"}`.
   - `invite` (default, private server): signup needs an invite code. New
     tenants come from `codeloops init` or `codeloops admin`.
   - `open` (hosted server): anyone can create a new tenant and becomes its
-    admin.
+    admin. Creating a tenant needs a password, so the creator can log in again
+    from another machine; `codeloops connect` and `signup` generate one and show
+    it once when none is given. Example names people copy from docs (`acme`,
+    `demo`, `test`, `example`, `you`, and a few more in `RESERVED_TENANTS`) are
+    refused, so the second person to paste an example does not collide with
+    the first. Operators can still create any name locally.
   - In both modes, joining an existing tenant needs an invite from one of its
     admins. Invites are single use, bound to the tenant, optionally to a user
     name, and expire (7 days by default).
-- Passwords are optional. Login answers the same 401 for an unknown tenant,
+- Passwords are optional for invited users. Login answers the same 401 for an unknown tenant,
   an unknown user, a missing password, or a wrong one, and returns 429 after 10
   failures for one user in 15 minutes.
 - Members list and revoke their own keys; tenant admins list and revoke every

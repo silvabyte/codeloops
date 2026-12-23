@@ -101,7 +101,7 @@ const AuthGroup = HttpApiGroup.make("auth").add(
     .annotate(OpenApi.Summary, "Sign up")
     .annotate(
       OpenApi.Description,
-      "Create an account and get an API key. No auth. Without invite, creates a new tenant and makes you its admin (servers in open signup mode only). With an invite code, joins the tenant that issued it. Rate limited per client address; a 429 carries Retry-After.",
+      "Create an account and get an API key. No auth. Without invite, creates a new tenant and makes you its admin (servers in open signup mode only); this needs a password, and example names such as acme, demo, and test are reserved. With an invite code, joins the tenant that issued it. Rate limited per client address; a 429 carries Retry-After.",
     ),
   HttpApiEndpoint.post("login", "/v1/login", {
     payload: Login,

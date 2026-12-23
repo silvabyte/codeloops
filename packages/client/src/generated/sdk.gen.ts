@@ -33,7 +33,7 @@ export const systemHealth = <ThrowOnError extends boolean = false>(options?: Opt
 /**
  * Sign up
  *
- * Create an account and get an API key. No auth. Without invite, creates a new tenant and makes you its admin (servers in open signup mode only). With an invite code, joins the tenant that issued it. Rate limited per client address; a 429 carries Retry-After.
+ * Create an account and get an API key. No auth. Without invite, creates a new tenant and makes you its admin (servers in open signup mode only); this needs a password, and example names such as acme, demo, and test are reserved. With an invite code, joins the tenant that issued it. Rate limited per client address; a 429 carries Retry-After.
  */
 export const authSignup = <ThrowOnError extends boolean = false>(options: Options<AuthSignupData, ThrowOnError>): RequestResult<AuthSignupResponses, AuthSignupErrors, ThrowOnError> => (options.client ?? client).post<AuthSignupResponses, AuthSignupErrors, ThrowOnError>({
     url: '/v1/signup',

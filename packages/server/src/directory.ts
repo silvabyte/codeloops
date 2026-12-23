@@ -150,6 +150,27 @@ export interface SignedCaller {
   readonly publicKey: CryptoKey
 }
 
+/**
+ * Names people copy from docs and examples. Open signup refuses them, so the
+ * second person to paste an example does not collide with the first. Operators
+ * can still create them locally.
+ */
+export const RESERVED_TENANTS: ReadonlySet<string> = new Set([
+  "acme",
+  "admin",
+  "codeloops",
+  "default",
+  "demo",
+  "example",
+  "personal",
+  "root",
+  "tenant",
+  "test",
+  "you",
+  "your-name",
+  "your-tenant",
+])
+
 /** Verified against when the user has no password, so timing does not reveal which users exist. */
 let decoy: Promise<string> | undefined
 const decoyHash = () => {
@@ -305,6 +326,14 @@ export class Directory {
         })
       } else if (mode !== "open") {
         throw new Forbidden({ message: "this server is invite-only; ask a tenant admin for an invite code" })
+      } else if (RESERVED_TENANTS.has(tenant)) {
+        throw new Forbidden({
+          message: `tenant name ${tenant} is reserved for examples; pick a name of your own, like your handle or company`,
+        })
+      } else if (passwordHash === undefined) {
+        throw new Forbidden({
+          message: "creating a tenant needs a password, so you can log in again from another machine",
+        })
       } else {
         events.push({ op: "tenant.created", at, tenant })
       }

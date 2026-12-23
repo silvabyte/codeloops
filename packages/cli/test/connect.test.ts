@@ -222,6 +222,28 @@ describe("codeloops connect", () => {
     expect(back.stderr).toContain("via password")
   })
 
+  test("a new tenant without --password gets a recovery password, shown once, that logs in elsewhere", async () => {
+    const laptop = await machine(server.url)
+    const created = ok(await laptop.run(["connect", "--tenant", "recover-co", "--user", "ria", "--agent", "codex"]))
+    const recovery = created.stderr.match(/shown once:\n\n {2}(\S+)\n/)?.[1]
+    expect(recovery?.length).toBe(24)
+    expect(created.stdout).not.toContain(recovery ?? "missing")
+    const again = ok(await laptop.run(["connect", "--tenant", "recover-co", "--user", "ria", "--agent", "codex"]))
+    expect(again.stderr).not.toContain("shown once")
+    const other = await machine(server.url)
+    const back = ok(
+      await other.run(["login", "--tenant", "recover-co", "--user", "ria", "--password", "-"], {}, `${recovery}\n`),
+    )
+    expect(back.stderr).toContain("via password")
+  })
+
+  test("example tenant names are refused with a hint", async () => {
+    const laptop = await machine(server.url)
+    const result = await laptop.run(["connect", "--tenant", "acme", "--user", "you", "--agent", "claude"])
+    expect(result.code).toBe(1)
+    expect(result.stderr).toContain("reserved for examples")
+  })
+
   test("invite-only servers refuse open signup and say how to join", async () => {
     const laptop = await machine(closed.url)
     const result = await laptop.run(["connect", "--tenant", "newco", "--user", "mat", "--agent", "claude"])
