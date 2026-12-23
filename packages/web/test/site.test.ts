@@ -94,6 +94,7 @@ describe("onboarding", () => {
       'data-tab="agent"',
       'id="verify"',
       'id="works"',
+      'id="fits"',
       'id="limits"',
       'id="faq"',
     ]
@@ -153,10 +154,39 @@ describe("agent files", () => {
     }
   })
 
+  test("compare.md is dated, sourced, honest, and linked from the page and the agent guide", async () => {
+    const all = await files
+    const compare = all["compare.md"] ?? ""
+    expect(compare).toMatch(/^# Where CodeLoops fits\n\nAs of \d{4}-\d{2}-\d{2}\./)
+    expect(compare).not.toContain("{{VERSION}}")
+    const sections = compare.split(/^## /m).slice(1)
+    const tools = sections.filter((s) => !/^(At a glance|Limits of CodeLoops)/.test(s))
+    expect(tools.length).toBeGreaterThanOrEqual(5)
+    for (const section of tools) {
+      const title = section.split("\n")[0] ?? ""
+      expect(section, title).toContain("Choose CodeLoops when")
+      if (!title.startsWith("HANDOFF.md")) {
+        expect(section, title).toMatch(/does better|do better/)
+        expect(section, title).toMatch(/\]\(https:\/\//)
+      }
+    }
+    expect(compare).toContain("## Limits of CodeLoops")
+    expect(all["llms.txt"]).toContain("https://codeloops.ai/compare.md")
+    expect(all["index.md"]).toContain("https://codeloops.ai/compare.md")
+    expect(html).toContain('href="/compare.md"')
+  })
+
+  test("the page's fits rows and compare.md name the same tools", async () => {
+    const compare = (await files)["compare.md"] ?? ""
+    const named = [...html.matchAll(/<h3>[^<]+<span>([^<]+)<\/span><\/h3>/g)].flatMap((m) => (m[1] ?? "").split(", "))
+    expect(named.length).toBeGreaterThanOrEqual(8)
+    for (const tool of named) expect(compare, tool).toContain(tool)
+  })
+
   test("skill.md is the CLI's skill, and llms-full.txt holds every file", async () => {
     const all = await files
     expect(all["skill.md"]).toBe(skill())
-    for (const path of ["llms.txt", "cli.md", "api.md", "signing.md", "skill.md"]) {
+    for (const path of ["llms.txt", "compare.md", "cli.md", "api.md", "signing.md", "skill.md"]) {
       expect(all["llms-full.txt"]).toContain(`<!-- https://codeloops.ai/${path} -->`)
     }
     expect(all["cli.md"]).toContain("## connect\n\n```text\nusage: codeloops connect")
@@ -228,6 +258,7 @@ describe("build", () => {
         "llms.txt",
         "llms-full.txt",
         "index.md",
+        "compare.md",
         "skill.md",
         "install.sh",
         "_headers",
