@@ -52,7 +52,43 @@ const bodyOf = (content: Record<string, { schema?: JsonSchema }> | undefined): s
   return type === "application/json" ? typeLabel(media?.schema) : `${type}`
 }
 
-/** Render the spec as markdown: overview, auth, every operation, every schema. */
+const UNTAGGED = "other"
+
+interface Operation {
+  readonly path: string
+  readonly method: string
+  readonly op: OpenApi.OpenAPISpecOperation
+}
+
+/** Tags operations use that the spec does not list, so every operation is rendered once. */
+const unlistedTags = (spec: Spec, operations: ReadonlyArray<Operation>): ReadonlyArray<OpenApi.OpenAPISpecTag> => {
+  const listed = new Set(spec.tags.map((tag) => tag.name))
+  const names = new Set(operations.map(({ op }) => op.tags[0] ?? UNTAGGED).filter((name) => !listed.has(name)))
+  return [...names].map((name) => ({ name }))
+}
+
+const renderOperation = (path: string, method: string, op: OpenApi.OpenAPISpecOperation): string[] => {
+  const out: string[] = []
+  const auth = op.security !== undefined && op.security.length > 0 ? "signed" : "no auth"
+  out.push(`### ${method.toUpperCase()} ${path}${op.summary ? `: ${op.summary}` : ""}`, "")
+  out.push(`\`${op.operationId}\`, ${auth}.${op.description ? ` ${op.description}` : ""}`, "")
+  const params = (op.parameters ?? []).map(
+    (p) => `- \`${p.name}${p.required ? "" : "?"}\` (${p.in}) ${typeLabel(p.schema as JsonSchema)}`,
+  )
+  if (params.length > 0) out.push("Parameters:", "", ...params, "")
+  const body = bodyOf(op.requestBody?.content as Record<string, { schema?: JsonSchema }> | undefined)
+  if (body !== undefined) out.push(`Body: ${body}`, "")
+  const responses = Object.entries(op.responses).map(([status, response]) => {
+    const type = bodyOf(response.content as Record<string, { schema?: JsonSchema }> | undefined)
+    return `${status}${type === undefined ? "" : ` ${type}`}`
+  })
+  out.push(`Responses: ${responses.join(", ")}`, "")
+  const samples = (op as { "x-codeSamples"?: ReadonlyArray<{ source: string }> })["x-codeSamples"] ?? []
+  for (const sample of samples) out.push("```sh", sample.source, "```", "")
+  return out
+}
+
+/** Render the spec as markdown: overview, security schemes, operations by tag with each tag's guide, schemas. */
 export const renderApiMarkdown = (spec: Spec): string => {
   const out: string[] = [`# ${spec.info.title} API ${spec.info.version}`, ""]
   if (spec.info.description !== undefined) out.push(spec.info.description, "")
@@ -65,30 +101,23 @@ export const renderApiMarkdown = (spec: Spec): string => {
   out.push("Full spec: `/openapi.json`. Interactive docs: `/docs`.", "")
   const schemes = Object.entries(spec.components.securitySchemes ?? {})
   if (schemes.length > 0) {
-    out.push("## Auth", "")
+    out.push("## Security schemes", "")
     for (const [name, scheme] of schemes) {
       out.push(`\`${name}\`: ${scheme.description ?? ""}`, "")
     }
   }
-  out.push("## Operations", "")
-  for (const [path, item] of Object.entries(spec.paths)) {
-    for (const method of METHODS) {
+  const operations = Object.entries(spec.paths).flatMap(([path, item]) =>
+    METHODS.flatMap((method) => {
       const op = (item as Record<string, OpenApi.OpenAPISpecOperation | undefined>)[method]
-      if (op === undefined) continue
-      const auth = op.security !== undefined && op.security.length > 0 ? "signed" : "no auth"
-      out.push(`### ${method.toUpperCase()} ${path}${op.summary ? `: ${op.summary}` : ""}`, "")
-      out.push(`\`${op.operationId}\`, ${auth}.${op.description ? ` ${op.description}` : ""}`, "")
-      const params = (op.parameters ?? []).map(
-        (p) => `- \`${p.name}${p.required ? "" : "?"}\` (${p.in}) ${typeLabel(p.schema as JsonSchema)}`,
-      )
-      if (params.length > 0) out.push("Parameters:", "", ...params, "")
-      const body = bodyOf(op.requestBody?.content as Record<string, { schema?: JsonSchema }> | undefined)
-      if (body !== undefined) out.push(`Body: ${body}`, "")
-      const responses = Object.entries(op.responses).map(([status, response]) => {
-        const type = bodyOf(response.content as Record<string, { schema?: JsonSchema }> | undefined)
-        return `${status}${type === undefined ? "" : ` ${type}`}`
-      })
-      out.push(`Responses: ${responses.join(", ")}`, "")
+      return op === undefined ? [] : [{ path, method, op }]
+    }),
+  )
+  const tags = [...spec.tags, ...unlistedTags(spec, operations)]
+  for (const tag of tags) {
+    out.push(`## ${tag.name}`, "")
+    if (tag.description !== undefined) out.push(tag.description, "")
+    for (const { path, method, op } of operations) {
+      if ((op.tags[0] ?? UNTAGGED) === tag.name) out.push(...renderOperation(path, method, op))
     }
   }
   out.push("## Schemas", "")

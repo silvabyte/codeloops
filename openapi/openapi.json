@@ -3,7 +3,7 @@
   "info": {
     "title": "CodeLoops",
     "version": "0.6.0",
-    "description": "The session layer for AI agents. Sessions are append-only NDJSON logs scoped by tenant and user. Any agent can save, find, hand off, and pick up a session. Every endpoint is rate limited per client address and may answer 429 RateLimited with a Retry-After header. Agents: start with https://codeloops.ai/llms.txt. A compact text version of this reference is at /docs.md.",
+    "description": "The session layer for AI agents. Sessions are append-only NDJSON logs scoped by tenant and user. Any agent can save, find, hand off, and pick up a session. Every endpoint is rate limited per client address and may answer 429 RateLimited with a Retry-After header. Every endpoint outside system and auth needs a request signed with your API key (CodeLoops-Ed25519, one-time nonces); the auth section explains how. Agents: start with https://codeloops.ai/llms.txt. A compact text version of this reference is at /docs.md.",
     "license": {
       "name": "MIT",
       "url": "https://opensource.org/licenses/MIT"
@@ -32,7 +32,14 @@
           }
         },
         "description": "What this server is, its version, and links to the docs, spec, and signing guide. No auth.",
-        "summary": "API index"
+        "summary": "API index",
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl https://api.codeloops.ai/"
+          }
+        ]
       }
     },
     "/health": {
@@ -55,7 +62,14 @@
             }
           }
         },
-        "summary": "Health and signup mode"
+        "summary": "Health and signup mode",
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl https://api.codeloops.ai/health"
+          }
+        ]
       }
     },
     "/v1/signup": {
@@ -119,7 +133,14 @@
             }
           },
           "required": true
-        }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "# body.json holds the request body.\ncurl https://api.codeloops.ai/v1/signup \\\n  -H 'content-type: application/json' \\\n  --data-binary @body.json"
+          }
+        ]
       }
     },
     "/v1/login": {
@@ -142,7 +163,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -173,7 +194,14 @@
             }
           },
           "required": true
-        }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "# body.json holds the request body.\ncurl https://api.codeloops.ai/v1/login \\\n  -H 'content-type: application/json' \\\n  --data-binary @body.json"
+          }
+        ]
       }
     },
     "/v1/me": {
@@ -190,7 +218,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The caller resolved from the API key. agent is the key's agent label; keyId is the key in use.",
+            "description": "The caller, resolved from the API key that signed the request. agent is the key's agent label; keyId is that key's id.",
             "content": {
               "application/json": {
                 "schema": {
@@ -200,7 +228,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -210,8 +238,15 @@
             }
           }
         },
-        "description": "Who the API key belongs to.",
-        "summary": "Who am I"
+        "description": "The tenant, user, and agent behind the API key that signed this request. A quick way to check your signing.",
+        "summary": "Who am I",
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl https://api.codeloops.ai/v1/me \\\n  -H \"Authorization: $(codeloops sign GET /v1/me)\""
+          }
+        ]
       }
     },
     "/v1/sessions": {
@@ -238,7 +273,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -259,7 +294,14 @@
             }
           },
           "required": true
-        }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "# body.json holds the request body. The signature covers these exact bytes.\ncurl https://api.codeloops.ai/v1/sessions \\\n  -H 'content-type: application/json' \\\n  --data-binary @body.json \\\n  -H \"Authorization: $(codeloops sign POST /v1/sessions --file body.json)\""
+          }
+        ]
       },
       "get": {
         "tags": [
@@ -347,7 +389,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -358,7 +400,14 @@
           }
         },
         "description": "Find visible sessions, newest first. q matches title, project, summary, tags, agents, handoff notes, and entry text.",
-        "summary": "Find sessions"
+        "summary": "Find sessions",
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl https://api.codeloops.ai/v1/sessions \\\n  -H \"Authorization: $(codeloops sign GET /v1/sessions)\""
+          }
+        ]
       }
     },
     "/v1/sessions/{id}": {
@@ -394,7 +443,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -414,7 +463,14 @@
             }
           }
         },
-        "summary": "Get a session"
+        "summary": "Get a session",
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "ID='<id>'\ncurl \"https://api.codeloops.ai/v1/sessions/$ID\" \\\n  -H \"Authorization: $(codeloops sign GET \"/v1/sessions/$ID\")\""
+          }
+        ]
       },
       "patch": {
         "tags": [
@@ -448,7 +504,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -489,7 +545,14 @@
             }
           },
           "required": true
-        }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "ID='<id>'\n# body.json holds the request body. The signature covers these exact bytes.\ncurl \"https://api.codeloops.ai/v1/sessions/$ID\" \\\n  -X PATCH \\\n  -H 'content-type: application/json' \\\n  --data-binary @body.json \\\n  -H \"Authorization: $(codeloops sign PATCH \"/v1/sessions/$ID\" --file body.json)\""
+          }
+        ]
       }
     },
     "/v1/sessions/{id}/entries": {
@@ -525,7 +588,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -566,7 +629,14 @@
             }
           },
           "required": true
-        }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "ID='<id>'\n# body.json holds the request body. The signature covers these exact bytes.\ncurl \"https://api.codeloops.ai/v1/sessions/$ID/entries\" \\\n  -H 'content-type: application/json' \\\n  --data-binary @body.json \\\n  -H \"Authorization: $(codeloops sign POST \"/v1/sessions/$ID/entries\" --file body.json)\""
+          }
+        ]
       },
       "get": {
         "tags": [
@@ -618,7 +688,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -638,7 +708,14 @@
             }
           }
         },
-        "summary": "Page through entries"
+        "summary": "Page through entries",
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "ID='<id>'\ncurl \"https://api.codeloops.ai/v1/sessions/$ID/entries\" \\\n  -H \"Authorization: $(codeloops sign GET \"/v1/sessions/$ID/entries\")\""
+          }
+        ]
       }
     },
     "/v1/sessions/{id}/ndjson": {
@@ -674,7 +751,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -695,7 +772,14 @@
           }
         },
         "description": "The raw session log, one JSON entry per line.",
-        "summary": "Export raw NDJSON"
+        "summary": "Export raw NDJSON",
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "ID='<id>'\ncurl \"https://api.codeloops.ai/v1/sessions/$ID/ndjson\" \\\n  -H \"Authorization: $(codeloops sign GET \"/v1/sessions/$ID/ndjson\")\""
+          }
+        ]
       }
     },
     "/v1/sessions/{id}/handoff": {
@@ -731,7 +815,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -772,7 +856,14 @@
             }
           },
           "required": true
-        }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "ID='<id>'\n# body.json holds the request body. The signature covers these exact bytes.\ncurl \"https://api.codeloops.ai/v1/sessions/$ID/handoff\" \\\n  -H 'content-type: application/json' \\\n  --data-binary @body.json \\\n  -H \"Authorization: $(codeloops sign POST \"/v1/sessions/$ID/handoff\" --file body.json)\""
+          }
+        ]
       }
     },
     "/v1/sessions/{id}/pickup": {
@@ -808,7 +899,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -849,7 +940,14 @@
             }
           },
           "required": true
-        }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "ID='<id>'\n# body.json holds the request body. The signature covers these exact bytes.\ncurl \"https://api.codeloops.ai/v1/sessions/$ID/pickup\" \\\n  -H 'content-type: application/json' \\\n  --data-binary @body.json \\\n  -H \"Authorization: $(codeloops sign POST \"/v1/sessions/$ID/pickup\" --file body.json)\""
+          }
+        ]
       }
     },
     "/v1/pickup": {
@@ -876,7 +974,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -907,7 +1005,14 @@
             }
           },
           "required": true
-        }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "# body.json holds the request body. The signature covers these exact bytes.\ncurl https://api.codeloops.ai/v1/pickup \\\n  -H 'content-type: application/json' \\\n  --data-binary @body.json \\\n  -H \"Authorization: $(codeloops sign POST /v1/pickup --file body.json)\""
+          }
+        ]
       }
     },
     "/v1/query": {
@@ -944,7 +1049,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -975,7 +1080,14 @@
             }
           },
           "required": true
-        }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "# body.json holds the request body. The signature covers these exact bytes.\ncurl https://api.codeloops.ai/v1/query \\\n  -H 'content-type: application/json' \\\n  --data-binary @body.json \\\n  -H \"Authorization: $(codeloops sign POST /v1/query --file body.json)\""
+          }
+        ]
       }
     },
     "/v1/keys": {
@@ -1002,7 +1114,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1013,7 +1125,14 @@
           }
         },
         "description": "Active API keys: your own, or every key in the tenant for tenant admins.",
-        "summary": "List API keys"
+        "summary": "List API keys",
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl https://api.codeloops.ai/v1/keys \\\n  -H \"Authorization: $(codeloops sign GET /v1/keys)\""
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -1038,7 +1157,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1059,7 +1178,14 @@
             }
           },
           "required": true
-        }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "# body.json holds the request body. The signature covers these exact bytes.\ncurl https://api.codeloops.ai/v1/keys \\\n  -H 'content-type: application/json' \\\n  --data-binary @body.json \\\n  -H \"Authorization: $(codeloops sign POST /v1/keys --file body.json)\""
+          }
+        ]
       }
     },
     "/v1/keys/{id}/revoke": {
@@ -1095,7 +1221,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1116,7 +1242,14 @@
           }
         },
         "description": "Revoke an API key. Members revoke their own keys; tenant admins revoke any key in the tenant.",
-        "summary": "Revoke an API key"
+        "summary": "Revoke an API key",
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "ID='<id>'\ncurl \"https://api.codeloops.ai/v1/keys/$ID/revoke\" \\\n  -X POST \\\n  -H \"Authorization: $(codeloops sign POST \"/v1/keys/$ID/revoke\")\""
+          }
+        ]
       }
     },
     "/v1/me/password": {
@@ -1136,7 +1269,7 @@
             "description": "<No Content>"
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1157,7 +1290,14 @@
             }
           },
           "required": true
-        }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "# body.json holds the request body. The signature covers these exact bytes.\ncurl https://api.codeloops.ai/v1/me/password \\\n  -H 'content-type: application/json' \\\n  --data-binary @body.json \\\n  -H \"Authorization: $(codeloops sign POST /v1/me/password --file body.json)\""
+          }
+        ]
       }
     },
     "/v1/users": {
@@ -1184,7 +1324,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1204,7 +1344,14 @@
             }
           }
         },
-        "summary": "List users"
+        "summary": "List users",
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl https://api.codeloops.ai/v1/users \\\n  -H \"Authorization: $(codeloops sign GET /v1/users)\""
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -1229,7 +1376,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1270,7 +1417,14 @@
             }
           },
           "required": true
-        }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "# body.json holds the request body. The signature covers these exact bytes.\ncurl https://api.codeloops.ai/v1/users \\\n  -H 'content-type: application/json' \\\n  --data-binary @body.json \\\n  -H \"Authorization: $(codeloops sign POST /v1/users --file body.json)\""
+          }
+        ]
       }
     },
     "/v1/invites": {
@@ -1297,7 +1451,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1328,7 +1482,14 @@
             }
           },
           "required": true
-        }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "# body.json holds the request body. The signature covers these exact bytes.\ncurl https://api.codeloops.ai/v1/invites \\\n  -H 'content-type: application/json' \\\n  --data-binary @body.json \\\n  -H \"Authorization: $(codeloops sign POST /v1/invites --file body.json)\""
+          }
+        ]
       }
     }
   },
@@ -2248,7 +2409,7 @@
           "role"
         ],
         "additionalProperties": false,
-        "description": "The caller resolved from the API key. agent is the key's agent label; keyId is the key in use."
+        "description": "The caller, resolved from the API key that signed the request. agent is the key's agent label; keyId is that key's id."
       },
       "RateLimitedEncoded": {
         "type": "object",
@@ -2430,7 +2591,12 @@
       "name": "system"
     },
     {
-      "name": "auth"
+      "name": "auth",
+      "description": "Every endpoint outside system and auth requires a signed request. Your API key is an Ed25519 private key: it signs each request, it never goes on the wire, and the server stores only its public key. There is no Basic, bearer, or password auth on signed endpoints.\n\n1. **Get an API key.** Sign up or log in (below). Both return `token`, an API key `cl_<id>_<private key>`, shown once. Its key id is `tok_<id>`.\n2. **Sign every request.** Send one header:\n\n```\nAuthorization: CodeLoops-Ed25519 Credential=tok_<id>, Timestamp=<unix seconds>, Nonce=<nonce>, Signature=<hex>\n```\n\n   Signature is the hex of the 64 byte Ed25519 signature over these lines joined with `\\n`:\n\n```\nCODELOOPS-ED25519\ntok_<id>\n<timestamp>\n<nonce>\n<METHOD>\n<path>\n<query without \"?\", or empty>\n<hex SHA-256 of the body bytes>\n```\n\n3. **Use a fresh nonce and timestamp.** The nonce is 16 to 128 random base64url characters, and the server accepts it once per key. The timestamp must be within 300 seconds of the server clock. A captured request cannot be replayed, so sign again for every request, retries included.\n\nThe easy way is `codeloops sign`, which prints the header:\n\n```sh\ncurl https://api.codeloops.ai/v1/me \\\n  -H \"Authorization: $(codeloops sign GET /v1/me)\"\n```\n\nEvery operation below has a signed curl sample. Without the CLI, `scripts/sign-request.sh` signs with OpenSSL. Signing guide and test vector: https://codeloops.ai/signing.md. A missing, unsigned, stale, replayed, or tampered request gets 401.",
+      "externalDocs": {
+        "description": "Signing guide with a test vector",
+        "url": "https://codeloops.ai/signing.md"
+      }
     },
     {
       "name": "sessions"

@@ -44,9 +44,20 @@ describe("REST API", () => {
     expect(text).toContain("# CodeLoops API")
     expect(text).toContain("### POST /v1/sessions/{id}/handoff: Hand off")
     expect(text).toContain("### Session")
+    expect(text).toContain("## auth\n\nEvery endpoint outside system and auth requires a signed request.")
+    expect(text).toContain('-H "Authorization: $(codeloops sign GET /v1/me)"')
     const docs = await fetch(`${server.url}/docs`)
     expect(docs.status).toBe(200)
     expect((await docs.text()).length).toBeLessThan(200_000)
+  })
+
+  test("/docs shows only the signed curl samples, not Scalar's Basic auth snippets or request runner", async () => {
+    const html = await (await fetch(`${server.url}/docs`)).text()
+    expect(html).toContain('"hiddenClients":true')
+    expect(html).toContain('"hideTestRequestButton":true')
+    expect(html).toContain('"preferredSecurityScheme":"signed"')
+    expect(html).toContain('"x-codeSamples"')
+    expect(html).toContain("codeloops sign GET /v1/me")
   })
 
   test("every /v1 route except signup and login requires a valid API key", async () => {

@@ -219,6 +219,10 @@ are only sent to that profile's server.
 `/openapi.json` serves the spec, `/docs` serves interactive docs (Scalar, pinned,
 loaded from jsDelivr), and `/docs.md` serves the whole API as compact markdown for
 agents. The spec lists the hosted and local servers and a summary per operation.
+The auth tag carries the signing guide, and every operation has a curl sample in
+`x-codeSamples` that signs with `codeloops sign`. Scalar renders the custom
+`CodeLoops-Ed25519` scheme as Basic auth and cannot sign, so `/docs` hides its
+generated snippets and Test Request button and shows only those samples.
 
 ## Search and pickup
 

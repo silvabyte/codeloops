@@ -344,7 +344,7 @@ export type CreateSession = {
 };
 
 /**
- * The caller resolved from the API key. agent is the key's agent label; keyId is the key in use.
+ * The caller, resolved from the API key that signed the request. agent is the key's agent label; keyId is that key's id.
  */
 export type Principal = {
     tenant: TenantId;
@@ -487,7 +487,7 @@ export type AuthLoginData = {
 
 export type AuthLoginErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
     /**
@@ -516,7 +516,7 @@ export type SessionsMeData = {
 
 export type SessionsMeErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
 };
@@ -525,7 +525,7 @@ export type SessionsMeError = SessionsMeErrors[keyof SessionsMeErrors];
 
 export type SessionsMeResponses = {
     /**
-     * The caller resolved from the API key. agent is the key's agent label; keyId is the key in use.
+     * The caller, resolved from the API key that signed the request. agent is the key's agent label; keyId is that key's id.
      */
     200: Principal;
 };
@@ -549,7 +549,7 @@ export type SessionsListData = {
 
 export type SessionsListErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
 };
@@ -574,7 +574,7 @@ export type SessionsCreateData = {
 
 export type SessionsCreateErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
 };
@@ -601,7 +601,7 @@ export type SessionsGetData = {
 
 export type SessionsGetErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
     /**
@@ -632,7 +632,7 @@ export type SessionsUpdateData = {
 
 export type SessionsUpdateErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
     /**
@@ -670,7 +670,7 @@ export type SessionsEntriesData = {
 
 export type SessionsEntriesErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
     /**
@@ -701,7 +701,7 @@ export type SessionsAppendData = {
 
 export type SessionsAppendErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
     /**
@@ -736,7 +736,7 @@ export type SessionsNdjsonData = {
 
 export type SessionsNdjsonErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
     /**
@@ -767,7 +767,7 @@ export type SessionsHandoffData = {
 
 export type SessionsHandoffErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
     /**
@@ -802,7 +802,7 @@ export type SessionsPickupData = {
 
 export type SessionsPickupErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
     /**
@@ -835,7 +835,7 @@ export type SessionsFindAndPickupData = {
 
 export type SessionsFindAndPickupErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
     /**
@@ -868,7 +868,7 @@ export type SessionsQueryErrors = {
      */
     400: InvalidQueryEncoded;
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
     /**
@@ -897,7 +897,7 @@ export type AccountKeysData = {
 
 export type AccountKeysErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
 };
@@ -922,7 +922,7 @@ export type AccountCreateKeyData = {
 
 export type AccountCreateKeyErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
 };
@@ -949,7 +949,7 @@ export type AccountRevokeKeyData = {
 
 export type AccountRevokeKeyErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
     /**
@@ -978,7 +978,7 @@ export type AccountSetPasswordData = {
 
 export type AccountSetPasswordErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
 };
@@ -1003,7 +1003,7 @@ export type UsersListData = {
 
 export type UsersListErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
     /**
@@ -1032,7 +1032,7 @@ export type UsersCreateData = {
 
 export type UsersCreateErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
     /**
@@ -1065,7 +1065,7 @@ export type UsersInviteData = {
 
 export type UsersInviteErrors = {
     /**
-     * Unauthorized
+     * Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.
      */
     401: UnauthorizedEncoded;
     /**

@@ -30,6 +30,7 @@ bun run web:dev      # landing page dev server; see packages/web/README.md
 | --- | --- |
 | `packages/api/src/schema.ts` | Domain schemas. Field names are also the NDJSON field names. |
 | `packages/api/src/index.ts` | `CodeLoopsApi`, auth middleware tag, `CurrentPrincipal`. |
+| `packages/api/src/codeSamples.ts` | Signed curl samples (`x-codeSamples`) added to every operation in the spec. |
 | `packages/api/src/signing.ts` | Ed25519 request signing: API key format, key pairs, canonical string, header format, verification. |
 | `packages/server/src/sessions.ts` | `SessionStore`: registry fold, append, search, pickup, query records. |
 | `packages/server/src/directory.ts` | Tenants, users, signup, login, API keys, invites. |
