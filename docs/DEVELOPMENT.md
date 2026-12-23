@@ -70,7 +70,7 @@ bun run web:dev      # landing page dev server; see packages/web/README.md
 | `packages/client/test/client.test.ts` | Generated client against a live server. |
 | `packages/cli/test/cli.test.ts` | CLI commands as subprocesses. |
 | `packages/cli/test/connect.test.ts` | Agent onboarding: connect, per-agent keys, two tenants, invites, logout. |
-| `packages/web/test/site.test.ts` | Landing page motion math, story timing, copy rules, onboarding order, agent files, signing vector, CSP, static build. |
+| `packages/web/test/site.test.ts` | Landing page motion math, story timing, copy rules, onboarding order, agent files, the comparison doc, signing vector, CSP, static build. |
 | `test/tracing.e2e.test.ts` | CLI trace ids in server logs, doctor, no secrets in either log. |
 | `test/install.test.ts` | `scripts/install.sh` against fake releases: checksums, archive checks, symlinks, platforms; the Homebrew formula. |
 | `test/handoff.e2e.test.ts` | Claude to Grok to Codex to Claude handoff against `codeloops serve`. |

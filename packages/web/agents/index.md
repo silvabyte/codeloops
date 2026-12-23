@@ -40,6 +40,22 @@ Any agent with a shell uses the CLI: Claude Code, Codex, Cursor, OpenCode, and
 chat agents with code execution. Raw HTTP clients sign each request
 (https://codeloops.ai/signing.md).
 
+## Where CodeLoops fits
+
+It is not another agent app. It is where the work goes when you leave one:
+saved on purpose, readable by any agent or teammate, in a plain log you own.
+
+- **Agent apps** (T3 Code, Conductor) run your agents side by side. CodeLoops
+  keeps the work, so an agent in any tool can pick it up.
+- **Automatic recorders** (SpecStory, Entire) record every session in the
+  background. CodeLoops saves when you ask, with a note on what comes next.
+- **Memory servers** (mem0, Basic Memory) remember facts and notes. CodeLoops
+  keeps whole sessions: plan, decisions, transcript, handoff.
+- **Built-in resume** (Claude Code, Codex) works inside the same tool.
+  CodeLoops works across tools and teammates.
+
+Full comparison, with sources: https://codeloops.ai/compare.md
+
 ## Limits and status
 
 - Version {{VERSION}}, pre-1.0. Breaking changes happen between minor versions.
@@ -61,6 +77,11 @@ chat agents with code execution. Raw HTTP clients sign each request
   and key is scoped to one tenant and one user.
 - **Can I read them without CodeLoops?** Yes. Each session is an append-only
   NDJSON log. Open it with jq.
+- **How is this different from T3 Code, SpecStory, or Entire?** T3 Code runs
+  your agents; CodeLoops keeps their work. Any agent T3 runs can save and pick
+  up from its shell. SpecStory and Entire record sessions automatically;
+  CodeLoops saves on purpose, with a handoff note, across tools and people.
+  See https://codeloops.ai/compare.md.
 - **Can each agent's access be revoked?** Yes. Every agent gets its own API
   key. `codeloops keys revoke` removes one.
 

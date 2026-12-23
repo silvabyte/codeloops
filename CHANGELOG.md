@@ -38,13 +38,15 @@ Bun + Effect. It replaces the Rust session-history service; see [Before 0.6.0](#
   when relayed by a loopback proxy. `CODELOOPS_RATE_LIMIT=off` disables them.
 - Landing page in `packages/web`: a scroll-driven story from the copy-paste
   problem to a cross-agent handoff, then agent-first setup (agent and terminal
-  tabs), a verify block, works-with, and limits and status. Static build,
+  tabs), a verify block, works-with, where CodeLoops fits next to other tools,
+  and limits and status. Static build,
   deployable to any host.
 - Agent onboarding: one line to paste to an agent, pointing at
   `codeloops.ai/llms.txt`, a short policy for agents (ask before installing,
   stop on unsupported platforms, never invent tenants, done means `doctor`
   passes). The site also serves `llms-full.txt`, markdown twins, `skill.md`,
-  `cli.md`, `api.md`, `signing.md` with a test vector, `changelog.json`, and a
+  `cli.md`, `api.md`, `signing.md` with a test vector, `compare.md` (a dated,
+  sourced comparison with other tools), `changelog.json`, and a
   real 404 for unknown paths.
 - Releases: compiled binaries for macOS and Linux with `SHA256SUMS.txt`,
   `curl -fsSL https://codeloops.ai/install.sh | sh` (checksums verified fail

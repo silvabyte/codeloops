@@ -3,7 +3,8 @@
 A static, scroll-driven story in three scenes: the copy-paste problem, CodeLoops
 as the session layer, and a Codex to Claude Code to ChatGPT handoff. After it:
 agent-first setup tabs, a verify block with a with/without comparison, the
-agents it works with, and limits and status. Built with
+agents it works with, where CodeLoops fits next to other tools, limits and
+status, and questions. Built with
 Bun's HTML bundler. No framework and no runtime dependencies.
 
 ## Preview locally
@@ -31,6 +32,7 @@ The build also writes:
 | `cli.md` | Every command's help, from `packages/cli/src/help.ts`. |
 | `api.md` | The REST API, rendered from the OpenAPI spec. |
 | `signing.md` | Request signing with a test vector. Source: `agents/signing.md`. |
+| `compare.md` | Where CodeLoops fits next to other tools, dated, with sources. Source: `agents/compare.md`. |
 | `changelog.md`, `changelog.json` | `CHANGELOG.md` and a feed parsed from it. |
 | `llms-full.txt` | All of the above in one file. |
 | `install.sh` | `scripts/install.sh`. |
@@ -64,7 +66,7 @@ directory to `packages/web/dist`.
 | `src/main.ts` | Reads scroll progress through the sticky stage and renders each frame. |
 | `src/onboard.ts` | Setup tabs (agent, terminal), the name field, copy buttons, and the with/without proof. |
 | `src/styles.css` | Visual design. Without JavaScript the story falls back to a stacked page. |
-| `agents/` | Hand-written agent docs: `llms.txt`, `index.md`, `signing.md`. `{{VERSION}}` is filled in. |
+| `agents/` | Hand-written agent docs: `llms.txt`, `index.md`, `compare.md`, `signing.md`. `{{VERSION}}` is filled in. |
 | `src/build.ts`, `src/preview.ts` | Static build (page, agent files, headers) and a local server that 404s like Pages. |
 | `test/site.test.ts` | Motion math, story timing, copy rules, and a real build. |
 | `public/og.png` | 1200x630 social card, made from `brand/svg/codeloops_banner.svg`. |

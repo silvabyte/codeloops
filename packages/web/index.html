@@ -307,6 +307,42 @@ codeloops export ses_... | jq -c '{seq, agent, role, kind}'</code></pre>
         </p>
       </section>
 
+      <section class="fits" id="fits" aria-labelledby="fits-title">
+        <div class="fits__intro">
+          <h2 id="fits-title">Where CodeLoops fits.</h2>
+          <p>
+            It is not another agent app. It is where the work goes when you leave one: saved on purpose, readable by
+            any agent or teammate, in a plain log you own. Most of these tools work fine next to it.
+          </p>
+        </div>
+        <ul class="fits__list">
+          <li>
+            <h3>Agent apps <span>T3 Code, Conductor</span></h3>
+            <p class="fits__them"><b>They</b> run your agents side by side, with worktrees, diffs, and PRs.</p>
+            <p class="fits__us"><b>CodeLoops</b> keeps the work, so an agent in any tool can pick it up.</p>
+          </li>
+          <li>
+            <h3>Automatic recorders <span>SpecStory, Entire</span></h3>
+            <p class="fits__them"><b>They</b> record every session in the background.</p>
+            <p class="fits__us"><b>CodeLoops</b> saves when you ask, with a note on what comes next.</p>
+          </li>
+          <li>
+            <h3>Memory servers <span>mem0, Basic Memory</span></h3>
+            <p class="fits__them"><b>They</b> remember facts and notes for later recall.</p>
+            <p class="fits__us"><b>CodeLoops</b> keeps whole sessions: plan, decisions, transcript, handoff.</p>
+          </li>
+          <li>
+            <h3>Built-in resume <span>Claude Code, Codex</span></h3>
+            <p class="fits__them"><b>They</b> resume a session inside the same tool.</p>
+            <p class="fits__us"><b>CodeLoops</b> works across tools and teammates.</p>
+          </li>
+        </ul>
+        <p class="fits__note">
+          The full comparison, with what each tool does better and links to its docs, is in
+          <a href="/compare.md">compare.md</a>. Your agent can read it too. As of December 2026.
+        </p>
+      </section>
+
       <section class="limits" id="limits" aria-labelledby="limits-title">
         <h2 id="limits-title">Limits and status.</h2>
         <ul>
@@ -367,6 +403,14 @@ codeloops export ses_... | jq -c '{seq, agent, role, kind}'</code></pre>
             </dd>
           </div>
           <div>
+            <dt>How is this different from T3 Code, SpecStory, or Entire?</dt>
+            <dd>
+              T3 Code runs your agents; CodeLoops keeps their work. Any agent T3 runs can save and pick up from its shell.
+              SpecStory and Entire record sessions automatically; CodeLoops saves on purpose, with a handoff note,
+              across tools and people. See <a href="/compare.md">compare.md</a>.
+            </dd>
+          </div>
+          <div>
             <dt>Can each agent's access be revoked?</dt>
             <dd>Yes. Every agent gets its own API key. <code>codeloops keys revoke</code> removes one.</dd>
           </div>
@@ -380,6 +424,7 @@ codeloops export ses_... | jq -c '{seq, agent, role, kind}'</code></pre>
         <a href="/llms.txt">llms.txt</a>
         <a href="/skill.md">skill.md</a>
         <a href="/cli.md">CLI</a>
+        <a href="/compare.md">Compare</a>
         <a href="https://api.codeloops.ai/docs">API</a>
         <a href="/changelog.md">Changelog</a>
         <a href="https://github.com/silvabyte/codeloops">GitHub</a>
