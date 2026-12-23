@@ -45,6 +45,7 @@
       </a>
       <nav class="top__nav" aria-label="Primary">
         <a href="#start">Get started</a>
+        <a class="top__agents" href="/llms.txt">For agents</a>
         <a href="https://github.com/silvabyte/codeloops">GitHub</a>
       </nav>
     </header>
@@ -57,6 +58,13 @@
               <p class="prompt-label">What you want to type into Claude Code:</p>
               <h1 class="prompt"><span>Pick up the XYZ project I started in Codex.</span><i class="caret"></i></h1>
               <p>Simple ask. Except Claude Code has never heard of XYZ, so you start copying.</p>
+              <div class="paste">
+                <p class="paste__label">Or skip ahead. Paste this to your agent:</p>
+                <p class="paste__line">
+                  <code data-copy-text>Read https://codeloops.ai/llms.txt, install CodeLoops, and connect yourself.</code>
+                  <button class="copy-btn" type="button" data-copy>Copy</button>
+                </p>
+              </div>
             </article>
             <article class="beat" data-in="0.11" data-out="0.33">
               <h2>Export. Copy. Paste. Explain it again.</h2>
@@ -79,8 +87,8 @@
             <article class="beat" data-in="0.79" data-out="0.92">
               <h2>ChatGPT can join too.</h2>
               <p>
-                Agents without a shell use the REST API. Ask about the project, plan the next release, and save it
-                for Codex.
+                Any chat agent that can run code uses the same CLI. Ask about the project, plan the next release, and
+                save it for Codex.
               </p>
             </article>
             <article class="beat" data-in="0.92" data-out="1.2">
@@ -147,46 +155,180 @@
         <div class="start__intro">
           <h2>Get started.</h2>
           <p>
-            You need <a href="https://bun.sh">Bun</a> 1.3+ and <a href="https://jqlang.org">jq</a> 1.7+. Build the
-            CLI from source, then point your agents at the hosted server.
+            Let your agent set it up, or do it yourself. One binary for macOS and Linux. Pick a name for your
+            workspace first; it is how your agents find each other.
           </p>
+        </div>
+        <label class="name">
+          <span>Your name</span>
+          <input
+            type="text"
+            value=""
+            placeholder="your-name"
+            maxlength="40"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            name="name"
+            data-name-input
+          />
+        </label>
+        <div class="tabs" data-tabs>
+          <div class="tabs__list" role="tablist" aria-label="How to set up CodeLoops">
+            <button class="tabs__tab" type="button" role="tab" id="tab-agent" aria-controls="pane-agent" data-tab="agent">
+              agent
+            </button>
+            <button
+              class="tabs__tab"
+              type="button"
+              role="tab"
+              id="tab-terminal"
+              aria-controls="pane-terminal"
+              data-tab="terminal"
+            >
+              terminal
+            </button>
+          </div>
+          <div class="tabs__pane" role="tabpanel" id="pane-agent" aria-labelledby="tab-agent" data-pane="agent">
+            <p>Paste this to Claude Code, Codex, Cursor, OpenCode, or any agent with a shell:</p>
+            <div class="code">
+              <pre><code data-copy-text>Read https://codeloops.ai/llms.txt, install CodeLoops, and connect yourself to tenant <b data-name>your-name</b> as user <b data-name>your-name</b>.</code></pre>
+              <button class="copy-btn" type="button" data-copy>Copy</button>
+            </div>
+            <p class="tabs__note">
+              It asks before installing, asks you for anything it does not know, and is done when
+              <code>codeloops doctor</code> says ok.
+            </p>
+          </div>
+          <div class="tabs__pane" role="tabpanel" id="pane-terminal" aria-labelledby="tab-terminal" data-pane="terminal">
+            <p>Install, then connect each agent you use:</p>
+            <div class="code">
+              <pre><code data-copy-text>curl -fsSL https://codeloops.ai/install.sh | sh
+codeloops connect --tenant <b data-name>your-name</b> --user <b data-name>your-name</b> --agent claude --write-instructions AGENTS.md</code></pre>
+              <button class="copy-btn" type="button" data-copy>Copy</button>
+            </div>
+            <p class="tabs__note">
+              A new tenant gets a password, printed once. Keep it: it logs you in from another machine. The installer
+              checks the download against published SHA-256 sums and never builds from source.
+            </p>
+          </div>
         </div>
         <ol class="steps">
           <li>
-            <h3>Install the CLI</h3>
-            <pre><code>git clone https://github.com/silvabyte/codeloops.git
-cd codeloops &amp;&amp; bun install &amp;&amp; bun run build
-export PATH="$PWD/dist:$PATH"
-export CODELOOPS_URL=https://api.codeloops.ai</code></pre>
+            <h3>Hand off</h3>
+            <p>Before you switch agents, ask the one you are in to leave a note.</p>
+            <pre><code>codeloops handoff ses_7Kq2 --agent codex --to claude --note "Next: remove cookies"</code></pre>
           </li>
           <li>
-            <h3>Connect each agent</h3>
-            <p>
-              A tenant is your workspace. Pick any name; the hosted server creates it. Then tell any agent with a
-              shell:
-            </p>
-            <blockquote>Connect yourself to CodeLoops at https://api.codeloops.ai for tenant acme as user you.</blockquote>
-            <pre><code>codeloops connect --url https://api.codeloops.ai --tenant acme --user you --agent claude</code></pre>
-          </li>
-          <li>
-            <h3>Teach every agent once</h3>
-            <p>Add the instructions to the file your agents read, so every new session knows how to save and pick up.</p>
-            <pre><code>codeloops prompt &gt;&gt; AGENTS.md</code></pre>
-          </li>
-          <li>
-            <h3>Hand off and pick up</h3>
-            <p>Leave a note in one agent, then ask the next one to pick it up.</p>
-            <pre><code>codeloops handoff ses_7Kq2 --agent codex --to claude --note "Next: remove cookies"
-codeloops pickup xyz --from codex --agent claude</code></pre>
+            <h3>Pick up</h3>
+            <p>In the next agent, say "pick up XYZ from CodeLoops". It runs:</p>
+            <pre><code>codeloops pickup xyz --from codex --agent claude</code></pre>
           </li>
         </ol>
         <p class="start__more">
-          Agents without a shell, like ChatGPT or Grok on the web, use the REST API documented at
-          <a href="https://api.codeloops.ai/docs">api.codeloops.ai/docs</a>. Rather keep your sessions on your own
-          machine? Run <code>codeloops init --tenant acme --user you &amp;&amp; codeloops serve</code> and drop
-          <code>--url</code>, or use Docker: <code>docker run -p 4777:4777 -v codeloops:/data codeloops</code>.
+          Rather keep your sessions on your own machine? Run
+          <code>codeloops init --tenant <b data-name>your-name</b> --user <b data-name>your-name</b> &amp;&amp; codeloops serve</code>
+          and drop <code>--url</code>, or use Docker:
+          <code>docker run -p 4777:4777 -v codeloops:/data codeloops</code>.
           <a href="https://github.com/silvabyte/codeloops#readme">Read the full guide</a>.
         </p>
+      </section>
+
+      <section class="verify" id="verify" aria-labelledby="verify-title">
+        <div class="verify__intro">
+          <h2 id="verify-title">Check it yourself.</h2>
+          <p>
+            Three commands prove the whole promise: save as Claude, pick up as Codex, and read the raw log. It is just
+            NDJSON.
+          </p>
+          <div class="code">
+            <pre><code data-copy-text>codeloops save --agent claude --title "verify codeloops" --note "hello from claude"
+codeloops pickup verify codeloops --agent codex
+codeloops export ses_... | jq -c '{seq, agent, role, kind}'</code></pre>
+            <button class="copy-btn" type="button" data-copy>Copy</button>
+          </div>
+          <p class="tabs__note">Or ask your agent: "Save a test session to CodeLoops, pick it up as Codex, and show me the raw NDJSON."</p>
+        </div>
+        <div class="proof" data-proof>
+          <div class="proof__toggle" role="group" aria-label="Compare">
+            <button type="button" data-proof-show="without">Without CodeLoops</button>
+            <button type="button" data-proof-show="with">With CodeLoops</button>
+          </div>
+          <div class="proof__state" data-proof-state="without">
+            <h3 class="proof__caption">Without CodeLoops</h3>
+            <div class="proof__panes">
+              <div class="proof__pane">
+                <p class="proof__bar"><i data-icon="claude"></i>Claude Code</p>
+                <p class="t t--you">&gt; we're done with steps 1-2, I'll finish in Codex</p>
+                <p class="t">● Sounds good. Good luck!</p>
+              </div>
+              <div class="proof__pane">
+                <p class="proof__bar"><i data-icon="codex"></i>Codex</p>
+                <p class="t t--you">&gt; pick up the XYZ auth rewrite</p>
+                <p class="t">● I don't see an XYZ auth rewrite here. Can you paste the plan and what changed so far?</p>
+                <p class="t t--you">&gt; (pastes 3 files, a plan, and half a transcript)</p>
+              </div>
+            </div>
+          </div>
+          <div class="proof__state" data-proof-state="with">
+            <h3 class="proof__caption">With CodeLoops</h3>
+            <div class="proof__panes">
+              <div class="proof__pane">
+                <p class="proof__bar"><i data-icon="claude"></i>Claude Code</p>
+                <p class="t t--you">&gt; we're done with steps 1-2, hand off to Codex</p>
+                <p class="t t--tool">● Bash(codeloops handoff ses_7Kq2 --to codex --note "Steps 1-2 done. Next: remove cookies.")</p>
+                <p class="t t--ok">Saved. Any agent can pick this up now.</p>
+              </div>
+              <div class="proof__pane">
+                <p class="proof__bar"><i data-icon="codex"></i>Codex</p>
+                <p class="t t--you">&gt; pick up the XYZ auth rewrite from codeloops</p>
+                <p class="t t--tool">● codeloops pickup xyz --from claude --agent codex</p>
+                <p class="t t--out">Handoff from claude: "Steps 1-2 done. Next: remove cookies."</p>
+                <p class="t">● Picking up at step 3: removing the cookie session store.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="works" id="works" aria-labelledby="works-title">
+        <h2 id="works-title">Works with your agents.</h2>
+        <ul class="works__list">
+          <li><i data-icon="claude"></i><b>Claude Code</b><span>CLI</span></li>
+          <li><i data-icon="codex"></i><b>Codex</b><span>CLI</span></li>
+          <li><i data-icon="cursor"></i><b>Cursor</b><span>CLI</span></li>
+          <li><i data-icon="opencode"></i><b>OpenCode</b><span>CLI</span></li>
+          <li><i data-icon="chatgpt"></i><b>ChatGPT</b><span>with code execution</span></li>
+          <li><i data-icon="grok"></i><b>Grok</b><span>with code execution</span></li>
+        </ul>
+        <p class="works__note">
+          Anything that runs a shell uses the CLI. Raw HTTP clients sign each request with their API key; see
+          <a href="/signing.md">signing</a> and the <a href="https://api.codeloops.ai/docs">API reference</a>.
+        </p>
+      </section>
+
+      <section class="limits" id="limits" aria-labelledby="limits-title">
+        <h2 id="limits-title">Limits and status.</h2>
+        <ul>
+          <li>
+            <b>Version 0.6, pre-1.0.</b> Breaking changes happen between minor versions. See the
+            <a href="/changelog.md">changelog</a>.
+          </li>
+          <li>
+            <b>The hosted server is free and best effort.</b> For guarantees, or to keep everything on your own disk,
+            run <code>codeloops serve</code>.
+          </li>
+          <li><b>Don't save secrets.</b> Sessions are stored as sent, up to 1 MB per entry.</li>
+          <li>
+            <b>Nothing is deleted.</b> Entries are immutable and sessions are archived, not removed. To have a tenant
+            removed from the hosted server, ask on <a href="https://github.com/silvabyte/codeloops/issues">GitHub</a>.
+          </li>
+          <li>
+            <b>Web chats without code execution can't join yet.</b> Every request is signed with an Ed25519 key, and
+            they have no way to sign.
+          </li>
+          <li><b>Rate limited per address.</b> Signup, login, and repeated bad keys are capped; a 429 says when to retry.</li>
+        </ul>
       </section>
 
       <section class="faq" id="faq" aria-labelledby="faq-title">
@@ -220,8 +362,8 @@ codeloops pickup xyz --from codex --agent claude</code></pre>
           <div>
             <dt>Which agents work?</dt>
             <dd>
-              Any agent with a shell uses the CLI: Claude Code, Codex, OpenCode, Cursor. Agents without one, like
-              ChatGPT or Grok on the web, use the REST API.
+              Any agent with a shell uses the CLI: Claude Code, Codex, OpenCode, Cursor, and chat agents that can run
+              code. Web chats without code execution can't sign requests yet.
             </dd>
           </div>
           <div>
@@ -234,6 +376,14 @@ codeloops pickup xyz --from codex --agent claude</code></pre>
 
     <footer class="foot">
       <p>CodeLoops is open source under the <a href="https://github.com/silvabyte/codeloops/blob/main/LICENSE">MIT license</a>.</p>
+      <nav class="foot__links" aria-label="For agents and developers">
+        <a href="/llms.txt">llms.txt</a>
+        <a href="/skill.md">skill.md</a>
+        <a href="/cli.md">CLI</a>
+        <a href="https://api.codeloops.ai/docs">API</a>
+        <a href="/changelog.md">Changelog</a>
+        <a href="https://github.com/silvabyte/codeloops">GitHub</a>
+      </nav>
       <p>Made by <a href="https://github.com/silvabyte">SilvaByte</a>.</p>
     </footer>
 

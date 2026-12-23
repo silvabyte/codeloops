@@ -276,7 +276,7 @@ export const commandHelp = (name: string): string | undefined => {
   const lines = [
     ...help.usage.map((usage, i) => `${i === 0 ? "usage: " : "       "}codeloops ${usage}`),
     "",
-    help.about,
+    ...wrap(help.about),
   ]
   if (help.flags !== undefined) {
     const width = Math.max(...help.flags.map(([flag]) => flag.length))

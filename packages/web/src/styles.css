@@ -699,6 +699,340 @@ h3 {
   color: var(--muted);
 }
 
+/* Paste-to-agent line in the hero */
+
+.paste {
+  margin-top: 1.6em;
+  padding: 12px 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 5px 5px 0 var(--loop);
+}
+
+.beat .paste__label {
+  margin: 0 0 0.4em;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.beat .paste__line {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0;
+  color: var(--ink);
+}
+
+.paste__line code {
+  flex: 1;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.copy-btn {
+  flex: none;
+  padding: 0.35em 0.8em;
+  border: 0;
+  border-radius: 999px;
+  background: var(--loop);
+  color: #fff;
+  font: 600 0.78rem var(--sans);
+  cursor: pointer;
+}
+
+html:not(.js) .copy-btn {
+  display: none;
+}
+
+/* Setup tabs */
+
+.name {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  font-weight: 700;
+}
+
+.name input {
+  width: 16rem;
+  max-width: 60vw;
+  padding: 0.5em 0.8em;
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: 1rem var(--mono);
+}
+
+html:not(.js) .name {
+  display: none;
+}
+
+.tabs {
+  max-width: 52rem;
+  margin-bottom: 56px;
+}
+
+.tabs__list {
+  display: flex;
+  gap: 6px;
+  margin-bottom: -1.5px;
+}
+
+.tabs__tab {
+  padding: 0.5em 1.1em;
+  border: 1.5px solid var(--ink);
+  border-radius: 10px 10px 0 0;
+  background: var(--fog);
+  color: var(--ink);
+  font: 600 0.9rem var(--mono);
+  cursor: pointer;
+}
+
+.tabs__tab[aria-selected="true"] {
+  background: var(--ink);
+  color: var(--fog);
+}
+
+html:not(.js) .tabs__list {
+  display: none;
+}
+
+.tabs__pane {
+  padding: 20px;
+  border: 1.5px solid var(--ink);
+  border-radius: 0 12px 12px 12px;
+  background: #fff;
+}
+
+html:not(.js) .tabs__pane + .tabs__pane {
+  margin-top: 16px;
+}
+
+.tabs__pane > p {
+  margin: 0 0 0.8em;
+  color: var(--muted);
+}
+
+.tabs__note {
+  margin: 0.8em 0 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.code {
+  position: relative;
+}
+
+.code pre {
+  margin: 0;
+  padding: 14px 16px;
+  padding-right: 84px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--fog);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code pre b {
+  color: var(--scrap);
+  font-weight: 600;
+}
+
+.code .copy-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+
+.start__more b {
+  font-weight: 600;
+}
+
+/* Verify */
+
+.verify {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: clamp(24px, 4vw, 56px);
+  align-items: start;
+  padding: clamp(56px, 8vw, 104px) var(--edge);
+  border-top: 1.5px solid var(--ink);
+}
+
+.verify h2,
+.works h2,
+.limits h2 {
+  font-size: clamp(2rem, 4vw, 3.2rem);
+  line-height: 1;
+  margin-bottom: 0.5em;
+}
+
+.verify__intro > p {
+  margin: 0 0 1em;
+  color: var(--muted);
+}
+
+.proof__toggle {
+  display: inline-flex;
+  margin-bottom: 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.proof__toggle button {
+  padding: 0.5em 1em;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 600 0.9rem var(--sans);
+  cursor: pointer;
+}
+
+.proof__toggle button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--fog);
+}
+
+html:not(.js) .proof__toggle,
+.proof.is-interactive .proof__caption {
+  display: none;
+}
+
+.proof__caption {
+  font-size: 1.1rem;
+  margin: 0 0 10px;
+}
+
+.proof__state + .proof__state {
+  margin-top: 20px;
+}
+
+.proof.is-interactive .proof__state + .proof__state {
+  margin-top: 0;
+}
+
+.proof__panes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.proof__pane {
+  min-width: 0;
+  padding: 0 14px 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--fog);
+  font: 0.78rem / 1.55 var(--mono);
+  box-shadow: 6px 6px 0 var(--loop);
+}
+
+.proof__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -14px 12px;
+  padding: 8px 14px;
+  border-bottom: 1.5px solid var(--ink);
+  border-radius: 10px 10px 0 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 0.85rem var(--sans);
+}
+
+.proof__bar svg,
+.works__list svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+/* Works with */
+
+.works,
+.limits {
+  padding: clamp(56px, 8vw, 104px) var(--edge);
+  border-top: 1.5px solid var(--ink);
+}
+
+.works__list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0 0 1.2em;
+  padding: 0;
+  list-style: none;
+}
+
+.works__list li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 12px;
+  align-items: center;
+  padding: 14px 16px;
+  border: 1.5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.works__list svg {
+  grid-row: 1 / 3;
+  width: 28px;
+  height: 28px;
+}
+
+.works__list span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.works__note {
+  max-width: 48rem;
+  margin: 0;
+  color: var(--muted);
+}
+
+/* Limits */
+
+.limits {
+  background: var(--paper);
+}
+
+.limits ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px clamp(20px, 3vw, 40px);
+  max-width: 64rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.limits li {
+  color: var(--muted);
+}
+
+.limits b {
+  display: block;
+  color: var(--ink);
+}
+
+.foot__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
 /* Questions */
 
 .faq {
@@ -884,8 +1218,19 @@ html:not(.js) .scenes {
   }
 
   .steps,
-  .faq dl {
+  .faq dl,
+  .verify,
+  .proof__panes,
+  .limits ul {
     grid-template-columns: 1fr;
+  }
+
+  .works__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .paste {
+    display: none;
   }
 }
 
@@ -898,4 +1243,27 @@ html:not(.js) .scenes {
   .hub__log li {
     transition: none;
   }
+}
+
+@media (max-width: 480px) {
+  .top__agents {
+    display: none;
+  }
+
+  .tabs__pane {
+    padding: 14px;
+  }
+
+  .code pre {
+    padding-right: 16px;
+    padding-top: 44px;
+  }
+
+  .works__list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.verify__intro .tabs__note {
+  margin-top: 0.8em;
 }

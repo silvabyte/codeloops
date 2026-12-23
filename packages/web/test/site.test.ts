@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test"
 import { mkdtemp, readdir, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { VERSION } from "@codeloops/api"
 import { parseApiKey, signatureFor } from "@codeloops/api/signing"
 import { skill } from "../../cli/src/guide.ts"
 import { agentFiles, buildSite, headers, parseChangelog } from "../src/build.ts"
 import { isAgentId, MARKS } from "../src/icons.ts"
 import { type Frame, loopSegments, pingPong, pointOnLoop, sample, typed, visibility, within } from "../src/motion.ts"
+import { nameSlug, PLACEHOLDER_NAME } from "../src/onboard.ts"
 import { AGENTS, packetFrames, ringPoint, SCENES, sceneAt, T } from "../src/story.ts"
 
 const html = await Bun.file(join(import.meta.dir, "..", "index.html")).text()
@@ -81,6 +83,40 @@ describe("story", () => {
     expect(html).not.toContain("\u2014")
     expect(html).toContain("MIT license")
     expect(html).toContain('id="start"')
+  })
+})
+
+describe("onboarding", () => {
+  test("the page leads with an agent prompt, then agent and terminal setup, verify, works with, and limits", () => {
+    const order = [
+      "data-copy-text>Read https://codeloops.ai/llms.txt",
+      'id="start"',
+      'data-tab="agent"',
+      'id="verify"',
+      'id="works"',
+      'id="limits"',
+      'id="faq"',
+    ]
+    const at = order.map((marker) => html.indexOf(marker))
+    for (const index of at) expect(index).toBeGreaterThan(-1)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(html.indexOf('data-tab="agent"')).toBeLessThan(html.indexOf('data-tab="terminal"'))
+    expect(html).toContain("curl -fsSL https://codeloops.ai/install.sh | sh")
+    expect(html).not.toContain("git clone")
+    expect(html).not.toContain("tenant acme")
+  })
+
+  test("the limits block states the current version", () => {
+    const [major, minor] = VERSION.split(".")
+    expect(html).toContain(`Version ${major}.${minor}, pre-1.0.`)
+  })
+
+  test("the name field makes a valid tenant slug, and the placeholder is a reserved name", () => {
+    expect(nameSlug("Mat Silva")).toBe("mat-silva")
+    expect(nameSlug("  José's Shop! ")).toBe("jose-s-shop")
+    expect(nameSlug("")).toBe(PLACEHOLDER_NAME)
+    expect(nameSlug("---")).toBe(PLACEHOLDER_NAME)
+    expect(nameSlug("x".repeat(80))).toHaveLength(40)
   })
 })
 
