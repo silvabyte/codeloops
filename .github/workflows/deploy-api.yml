@@ -1,0 +1,93 @@
+name: Deploy API
+
+# After CI passes on main, build the linux-x64 server and push it to the API
+# host over Tailscale. The host's deploy command smoke tests it, swaps it in,
+# checks /health, and rolls back on failure. See docs/DEPLOY.md.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Only pushes to main in this repo. A fork PR from a branch named "main"
+    # also matches `branches`, so check the event and repo too.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://api.codeloops.ai/health
+    permissions:
+      contents: read
+      id-token: write # Tailscale workload identity federation
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+      - name: Skip if main has moved on
+        id: tip
+        run: |
+          tip="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$tip" = "$SHA" ]; then echo "current=true" >>"$GITHUB_OUTPUT"; else
+            echo "main is at $tip, not $SHA; its own run deploys it"
+          fi
+      # The server is rebuilt only when one of these changes. The host compares
+      # this hash with the live one and skips the restart when they match.
+      - name: Hash the build inputs
+        if: steps.tip.outputs.current == 'true'
+        run: |
+          inputs="$(git ls-tree HEAD -- packages/api packages/cli packages/client packages/server \
+            package.json bun.lock tsconfig.json deploy/deploy-api.sh .github/workflows/deploy-api.yml |
+            sha256sum | cut -d' ' -f1)"
+          echo "INPUTS=$inputs" >>"$GITHUB_ENV"
+          echo "build inputs: $inputs"
+      - uses: oven-sh/setup-bun@v2
+        if: steps.tip.outputs.current == 'true'
+        with:
+          bun-version: 1.3.3
+      - name: Build
+        if: steps.tip.outputs.current == 'true'
+        run: |
+          bun install --frozen-lockfile
+          bun scripts/release-assets.ts build linux-x64
+          mkdir bundle
+          tar -xzf dist/release/codeloops-linux-x64.tar.gz -C bundle
+          cp deploy/deploy-api.sh bundle/
+          bundle/codeloops --version
+          tar -czf bundle.tar.gz -C bundle codeloops deploy-api.sh
+      - name: Join the tailnet as an ephemeral tag:ci node
+        if: steps.tip.outputs.current == 'true'
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+          ping: ${{ vars.DEPLOY_HOST }}
+      - name: Deploy
+        if: steps.tip.outputs.current == 'true'
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_KEY" >~/.ssh/deploy)
+          printf '%s\n' "$KNOWN_HOSTS" >~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=30 "$TARGET" deploy "$INPUTS" <bundle.tar.gz

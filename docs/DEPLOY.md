@@ -40,6 +40,83 @@ curl -s http://127.0.0.1:4777/health
 
 Debug logging and tracing a CLI run through the server: see [debugging](DEBUGGING.md).
 
+### Automatic redeploys
+
+[`deploy-api.yml`](../.github/workflows/deploy-api.yml) redeploys the server
+after `CI` passes on `main`. It can also be run by hand from the Actions tab.
+It runs in the `production` environment, which only `main` can deploy to, so
+fork PRs never see its credentials.
+
+1. Skips the run if `main` has moved past the commit; the newer run deploys.
+2. Hashes the build inputs (`packages/{api,cli,client,server}`,
+   `package.json`, `bun.lock`, `tsconfig.json`, `deploy/deploy-api.sh`, and
+   the workflow itself) and builds `codeloops` for linux-x64.
+3. Joins the tailnet as an ephemeral `tag:ci` node with workload identity
+   federation. No Tailscale secret is stored in GitHub.
+4. Runs `ssh <host> deploy <hash> < bundle.tar.gz`. The bundle holds the
+   binary and `deploy-api.sh`.
+
+On the host, the deploy key is pinned to one command,
+`~/.local/bin/codeloops-deploy-api` ([`deploy-api.sh`](../deploy/deploy-api.sh)).
+It accepts only `deploy <sha256>`, then:
+
+1. Does nothing if that hash is already live and healthy. Docs-only merges do
+   not restart the server.
+2. Starts the new binary on `127.0.0.1:47780` with an empty temp data dir. It
+   must answer `/health`, or the live binary is never touched.
+3. Copies the live binary to `~/.local/state/codeloops-deploy/rollback`, swaps
+   the new one in with an atomic rename, restarts `codeloops-server`, and
+   requires `/health` with the new version, still healthy after 5 seconds.
+4. If that fails, it swaps `rollback` back in, restarts, and fails the run.
+5. On success it records the hash and installs the bundled `deploy-api.sh`
+   for the next deploy.
+
+The script never opens the data dir. Storage is append-only NDJSON with no
+migrations, so rolling the binary back is always safe for data. Its output is
+the GitHub run log.
+
+#### One-time setup
+
+Tailscale admin console:
+
+1. ACL policy: add `"tag:ci": ["autogroup:admin"]` to `tagOwners`, and a grant
+   that lets `tag:ci` reach only the API host on port 22:
+   `{"src": ["tag:ci"], "dst": ["<host-ip>"], "ip": ["tcp:22"]}`.
+2. Trust credentials: add an OpenID Connect credential with issuer GitHub,
+   subject `repo:silvabyte/codeloops:environment:production`, scope
+   `auth_keys` (write), and tag `tag:ci`. Note its client ID and audience.
+
+API host:
+
+3. Install the deploy command: `deploy/install-server.sh` from a checkout of
+   `main`, or just
+   `install -m 755 deploy/deploy-api.sh ~/.local/bin/codeloops-deploy-api`.
+4. Make a key pair for the workflow
+   (`ssh-keygen -t ed25519 -N "" -C codeloops-deploy -f deploy_key`) and add
+   the public key to `~/.ssh/authorized_keys`, pinned to the command and to
+   tailnet addresses:
+
+   ```text
+   restrict,from="100.64.0.0/10,fd7a:115c:a1e0::/48",command="/home/<user>/.local/bin/codeloops-deploy-api" ssh-ed25519 AAAA... codeloops-deploy
+   ```
+
+GitHub, repo settings:
+
+5. Environment `production`, deployment branches limited to `main`, with:
+   - secret `DEPLOY_SSH_KEY`: the private key from step 4 (then delete the file)
+   - variables `TS_OAUTH_CLIENT_ID` and `TS_AUDIENCE` from step 2
+   - variables `DEPLOY_HOST` (the host's tailnet IP) and `DEPLOY_USER`
+   - variable `DEPLOY_KNOWN_HOSTS`: `ssh-keyscan -t ed25519 <host-ip>`, checked
+     against `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host
+
+Roll back by hand to the previous binary:
+
+```sh
+install -m 755 ~/.local/state/codeloops-deploy/rollback ~/.local/bin/codeloops.new
+mv -f ~/.local/bin/codeloops.new ~/.local/bin/codeloops
+systemctl --user restart codeloops-server
+```
+
 ## Tunnel for api.codeloops.ai
 
 A separate, locally-managed tunnel named `codeloops-api`. It does not share

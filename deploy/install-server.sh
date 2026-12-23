@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Build the codeloops binary, install it to ~/.local/bin, and (re)start the
 # codeloops-server systemd user unit. Safe to rerun after every pull.
+# Also installs the deploy command that .github/workflows/deploy-api.yml runs
+# over SSH to keep it in sync with main. See docs/DEPLOY.md.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,6 +16,7 @@ bun run build
 mkdir -p "$bin" "$data" "$units"
 chmod 700 "$data"
 install -m 755 dist/codeloops "$bin/codeloops.new"
+install -m 755 deploy/deploy-api.sh "$bin/codeloops-deploy-api"
 mv "$bin/codeloops.new" "$bin/codeloops"
 install -m 644 deploy/codeloops-server.service "$units/codeloops-server.service"
 
