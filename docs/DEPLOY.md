@@ -42,57 +42,72 @@ Debug logging and tracing a CLI run through the server: see [debugging](DEBUGGIN
 
 ### Automatic redeploys
 
-`codeloops-deploy.timer` checks `main` every two minutes and redeploys the
-server when a new commit changes the binary. The host pulls; GitHub never
-connects to it, and no secrets live in GitHub. The repo is public, so a
-self-hosted runner with access to the live service is not used.
+[`deploy-api.yml`](../.github/workflows/deploy-api.yml) redeploys the server
+after `CI` passes on `main`. It can also be run by hand from the Actions tab.
+It runs in the `production` environment, which only `main` can deploy to, so
+fork PRs never see its credentials.
 
-Each run of [`deploy-api.sh`](../deploy/deploy-api.sh):
+1. Skips the run if `main` has moved past the commit; the newer run deploys.
+2. Hashes the build inputs (`packages/{api,cli,client,server}`,
+   `package.json`, `bun.lock`, `tsconfig.json`, `deploy/deploy-api.sh`, and
+   the workflow itself) and builds `codeloops` for linux-x64.
+3. Joins the tailnet as an ephemeral `tag:ci` node with workload identity
+   federation. No Tailscale secret is stored in GitHub.
+4. Runs `ssh <host> deploy <hash> < bundle.tar.gz`. The bundle holds the
+   binary and `deploy-api.sh`.
 
-1. Fetches `main` into `~/.local/state/codeloops-deploy/repo.git`.
-2. Skips the commit if nothing under `packages/{api,cli,client,server}`,
-   `package.json`, `bun.lock`, `tsconfig.json`, or `deploy/deploy-api.sh`
-   changed since the live commit. It records the commit without a restart.
-3. Waits until the `CI` workflow for that commit succeeded. A failed CI run is
-   never deployed.
-4. Builds the commit from `git archive` in a scratch dir, then starts the new
-   binary on `127.0.0.1:47780` with an empty temp data dir. It must answer
-   `/health`, or the live binary is never touched.
-5. Copies the live binary to `rollback`, swaps the new one in with an atomic
-   rename, restarts `codeloops-server`, and requires `/health` with the new
-   version, still healthy after 5 seconds.
-6. If that fails, it swaps `rollback` back in, restarts, and marks the commit
-   failed. The unit stays failed, without retrying, until a commit that changes
-   the server lands on `main`.
+On the host, the deploy key is pinned to one command,
+`~/.local/bin/codeloops-deploy-api` ([`deploy-api.sh`](../deploy/deploy-api.sh)).
+It accepts only `deploy <sha256>`, then:
 
-The deploy unit cannot write `~/.local/share/codeloops` (`ProtectHome=read-only`).
-Storage is append-only NDJSON with no migrations, so rolling the binary back
-is always safe for data. A successful deploy also installs the new
-`deploy-api.sh` for the next run and keeps the three newest builds in
-`~/.local/state/codeloops-deploy/releases/`.
+1. Does nothing if that hash is already live and healthy. Docs-only merges do
+   not restart the server.
+2. Starts the new binary on `127.0.0.1:47780` with an empty temp data dir. It
+   must answer `/health`, or the live binary is never touched.
+3. Copies the live binary to `~/.local/state/codeloops-deploy/rollback`, swaps
+   the new one in with an atomic rename, restarts `codeloops-server`, and
+   requires `/health` with the new version, still healthy after 5 seconds.
+4. If that fails, it swaps `rollback` back in, restarts, and fails the run.
+5. On success it records the hash and installs the bundled `deploy-api.sh`
+   for the next deploy.
 
-Install once, after `install-server.sh`. It records `origin/main` (or the
-commit you pass) as live, so it does not restart the server:
+The script never opens the data dir. Storage is append-only NDJSON with no
+migrations, so rolling the binary back is always safe for data. Its output is
+the GitHub run log.
 
-```sh
-git fetch && deploy/install-deploy.sh            # or: deploy/install-deploy.sh <live-sha>
-```
+#### One-time setup
 
-Rerun it after changing `codeloops-deploy.service` or `codeloops-deploy.timer`.
-It keeps the recorded live commit.
+Tailscale admin console:
 
-```sh
-systemctl --user list-timers codeloops-deploy.timer
-journalctl --user -u codeloops-deploy -f
-cat ~/.local/state/codeloops-deploy/deployed     # live commit
-cat ~/.local/state/codeloops-deploy/failed       # last commit that failed, if any
-systemctl --user start codeloops-deploy          # check now instead of waiting
-```
+1. ACL policy: add `"tag:ci": ["autogroup:admin"]` to `tagOwners`, and a grant
+   that lets `tag:ci` reach only the API host on port 22:
+   `{"src": ["tag:ci"], "dst": ["<host-ip>"], "ip": ["tcp:22"]}`.
+2. Trust credentials: add an OpenID Connect credential with issuer GitHub,
+   subject `repo:silvabyte/codeloops:environment:production`, scope
+   `auth_keys` (write), and tag `tag:ci`. Note its client ID and audience.
 
-Optional settings go in `~/.config/codeloops/deploy.env`: `GITHUB_TOKEN` (a
-read-only token, only to raise the GitHub API rate limit) and any
-`CODELOOPS_DEPLOY_*` variable from the top of `deploy-api.sh`. To pause
-redeploys: `systemctl --user stop codeloops-deploy.timer`.
+API host:
+
+3. Install the deploy command: `deploy/install-server.sh` from a checkout of
+   `main`, or just
+   `install -m 755 deploy/deploy-api.sh ~/.local/bin/codeloops-deploy-api`.
+4. Make a key pair for the workflow
+   (`ssh-keygen -t ed25519 -N "" -C codeloops-deploy -f deploy_key`) and add
+   the public key to `~/.ssh/authorized_keys`, pinned to the command and to
+   tailnet addresses:
+
+   ```text
+   restrict,from="100.64.0.0/10,fd7a:115c:a1e0::/48",command="/home/<user>/.local/bin/codeloops-deploy-api" ssh-ed25519 AAAA... codeloops-deploy
+   ```
+
+GitHub, repo settings:
+
+5. Environment `production`, deployment branches limited to `main`, with:
+   - secret `DEPLOY_SSH_KEY`: the private key from step 4 (then delete the file)
+   - variables `TS_OAUTH_CLIENT_ID` and `TS_AUDIENCE` from step 2
+   - variables `DEPLOY_HOST` (the host's tailnet IP) and `DEPLOY_USER`
+   - variable `DEPLOY_KNOWN_HOSTS`: `ssh-keyscan -t ed25519 <host-ip>`, checked
+     against `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host
 
 Roll back by hand to the previous binary:
 

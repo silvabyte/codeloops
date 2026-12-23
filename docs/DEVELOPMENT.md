@@ -53,7 +53,7 @@ bun run web:dev      # landing page dev server; see packages/web/README.md
 | `scripts/install.sh` | The installer served at codeloops.ai/install.sh. |
 | `scripts/release-assets.ts` | Release archives, `SHA256SUMS.txt`, and the Homebrew formula. See [deploy](DEPLOY.md#releases). |
 | `skills/codeloops/SKILL.md` | Generated agent skill (`bun run gen`). |
-| `deploy/` | systemd units, tunnel config, install scripts, and the pull-based redeploy (`deploy-api.sh`, tested in `test/deploy-api.test.ts`) for api.codeloops.ai. See [deploy](DEPLOY.md). |
+| `deploy/` | systemd units, tunnel config, install script, and the deploy command (`deploy-api.sh`, run by `.github/workflows/deploy-api.yml`, tested in `test/deploy-api.test.ts`) for api.codeloops.ai. See [deploy](DEPLOY.md). |
 | `test/helpers.ts` | Isolated servers, users, and CLI subprocesses for tests. |
 
 ## Tests

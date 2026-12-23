@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# Pull-based redeploy for api.codeloops.ai. Run by codeloops-deploy.timer.
+# Deploy command for api.codeloops.ai. Installed on the API host as
+# ~/.local/bin/codeloops-deploy-api and pinned as the forced command of the
+# deploy SSH key, so that key can run nothing else. GitHub Actions
+# (.github/workflows/deploy-api.yml) runs:
 #
-# Each run: fetch main. If it has a new commit that touches the server build
-# and the CI workflow passed for it, build that commit in a scratch dir, smoke
-# test the binary on a spare port with an empty data dir, swap it in, restart
-# codeloops-server, and check /health. If the live check fails, put the
-# previous binary back and restart again. Never reads or writes the data dir.
+#   ssh <host> deploy <inputs> < bundle.tar.gz
 #
-# Exit codes: 0 deployed or nothing to do, 1 deploy failed (rolled back or
-# main is a known-bad commit), 2 rollback failed too.
+# The bundle holds `codeloops` (linux-x64) and `deploy-api.sh`. <inputs> is a
+# sha256 of the build inputs; when it matches the live deploy, nothing
+# happens. Otherwise: smoke test the new binary on a spare port with an empty
+# data dir, swap it in, restart codeloops-server, and require a healthy
+# /health with the new version. If the live check fails, put the previous
+# binary back and restart again. Never reads or writes the data dir.
+#
+# Exit codes: 0 deployed or already live, 1 deploy failed (live binary
+# unchanged or rolled back), 2 rollback failed too, 64 bad command.
 set -euo pipefail
 
-repo_url="${CODELOOPS_DEPLOY_REPO:-https://github.com/silvabyte/codeloops.git}"
-gh_repo="${CODELOOPS_DEPLOY_GH_REPO:-silvabyte/codeloops}"
-gh_api="${CODELOOPS_DEPLOY_GH_API:-https://api.github.com}"
-branch="${CODELOOPS_DEPLOY_BRANCH:-main}"
-ci="${CODELOOPS_DEPLOY_CI:-github}"
-ci_workflow="${CODELOOPS_DEPLOY_CI_WORKFLOW:-CI}"
 state="${CODELOOPS_DEPLOY_STATE:-$HOME/.local/state/codeloops-deploy}"
 bin="${CODELOOPS_DEPLOY_BIN:-$HOME/.local/bin/codeloops}"
 self="${CODELOOPS_DEPLOY_SELF:-$HOME/.local/bin/codeloops-deploy-api}"
@@ -25,88 +25,25 @@ health_url="${CODELOOPS_DEPLOY_HEALTH_URL:-http://127.0.0.1:4777/health}"
 smoke_port="${CODELOOPS_DEPLOY_SMOKE_PORT:-47780}"
 wait_secs="${CODELOOPS_DEPLOY_WAIT:-30}"
 settle_secs="${CODELOOPS_DEPLOY_SETTLE:-5}"
-build_cmd="${CODELOOPS_DEPLOY_BUILD:-bun install --frozen-lockfile --ignore-scripts && bun run build}"
-# Git variables from a calling hook (GIT_DIR, GIT_INDEX_FILE, ...) would point
-# every git command below at the caller's repo.
-unset "${!GIT_@}"
+max_bytes="${CODELOOPS_DEPLOY_MAX_BYTES:-268435456}"
 read -r -a systemctl <<<"${CODELOOPS_DEPLOY_SYSTEMCTL:-systemctl --user}"
-
-# A commit redeploys the API only when it changes what goes into the binary.
-relevant=(packages/api packages/cli packages/client packages/server
-  package.json bun.lock tsconfig.json deploy/deploy-api.sh)
 
 log() { echo "codeloops-deploy: $*" >&2; }
 
-mkdir -p "$state/releases"
+# sshd puts the client's requested command in SSH_ORIGINAL_COMMAND. Run by
+# hand, the arguments are used instead. Accept exactly `deploy <sha256>`.
+read -r verb inputs extra <<<"${SSH_ORIGINAL_COMMAND-$*}" || true
+if [ "${verb:-}" != deploy ] || [ -n "${extra:-}" ] || ! [[ "${inputs:-}" =~ ^[0-9a-f]{64}$ ]]; then
+  log "usage: deploy <sha256 of build inputs>  (bundle.tar.gz on stdin)"
+  exit 64
+fi
+
+mkdir -p "$state"
 chmod 700 "$state"
 exec 9>"$state/lock"
-if ! flock -n 9; then
-  log "another deploy is running"
-  exit 0
-fi
-
-git_dir="$state/repo.git"
-[ -d "$git_dir" ] || git init --quiet --bare "$git_dir"
-if ! git --git-dir="$git_dir" fetch --quiet --no-tags "$repo_url" "+refs/heads/$branch:refs/heads/$branch"; then
-  log "could not fetch $branch from $repo_url"
+if ! flock -w 600 9; then
+  log "another deploy is still running"
   exit 1
-fi
-target="$(git --git-dir="$git_dir" rev-parse "refs/heads/$branch")"
-deployed="$(cat "$state/deployed" 2>/dev/null || true)"
-failed="$(cat "$state/failed" 2>/dev/null || true)"
-
-[ "$target" = "$deployed" ] && exit 0
-if [ "$target" = "$failed" ]; then
-  log "$branch is still at $target, which failed to deploy; waiting for a new commit"
-  exit 1
-fi
-
-# True when commit $1 is known and builds from the same inputs as $target.
-same_build() {
-  [ -n "$1" ] && git --git-dir="$git_dir" cat-file -e "$1^{commit}" 2>/dev/null &&
-    git --git-dir="$git_dir" diff --quiet "$1" "$target" -- "${relevant[@]}"
-}
-
-# Same build inputs as the live binary: record the commit without a restart.
-if same_build "$deployed"; then
-  echo "$target" >"$state/deployed"
-  log "$target has no server changes since $deployed; nothing to deploy"
-  exit 0
-fi
-
-# Same build inputs as the last failed commit: do not restart the API to fail again.
-if same_build "$failed"; then
-  echo "$target" >"$state/failed"
-  log "$target has no server changes since failed commit $failed; waiting for a fix"
-  exit 1
-fi
-
-# GITHUB_TOKEN is optional (the repo is public). curl reads the header from a
-# file descriptor so the token never shows up in the process list.
-ci_status() {
-  local auth=()
-  [ -z "${GITHUB_TOKEN:-}" ] || auth=(-H @/dev/fd/3)
-  curl -fsS --max-time 15 -H "Accept: application/vnd.github+json" "${auth[@]}" \
-    "$gh_api/repos/$gh_repo/actions/runs?head_sha=$target&event=push&per_page=50" \
-    3< <(printf 'Authorization: Bearer %s\n' "${GITHUB_TOKEN:-}") |
-    jq -r --arg name "$ci_workflow" \
-      '[.workflow_runs[] | select(.name == $name)] | sort_by(.run_attempt) | last
-       | if . == null then "missing" elif .status != "completed" then "pending" else .conclusion end'
-}
-
-if [ "$ci" = "github" ]; then
-  status="$(ci_status)" || { log "could not read CI status for $target; will retry"; exit 0; }
-  case "$status" in
-    success) ;;
-    missing | pending)
-      log "CI for $target is $status; will retry"
-      exit 0
-      ;;
-    *)
-      log "CI for $target concluded $status; not deploying"
-      exit 0
-      ;;
-  esac
 fi
 
 # Healthy means /health answers ok with the expected version.
@@ -122,38 +59,45 @@ wait_healthy() {
   done
 }
 
-fail() {
-  echo "$target" >"$state/failed"
-  log "deploy of $target failed: $*"
+live_version="$("$bin" --version 2>/dev/null || echo unknown)"
+if [ "$inputs" = "$(cat "$state/deployed" 2>/dev/null || true)" ] && healthy "$health_url" "$live_version"; then
+  log "build inputs $inputs are already live ($live_version); nothing to deploy"
+  exit 0
+fi
+
+build="$state/incoming"
+rm -rf "$build"
+mkdir -p "$build"
+# Only the two expected members are extracted. head caps the upload; a cut
+# off or corrupt stream fails here, before anything else runs.
+if ! head -c "$max_bytes" | tar -xzf - -C "$build" --no-same-owner --no-same-permissions codeloops deploy-api.sh; then
+  log "could not read the bundle from stdin"
+  exit 1
+fi
+chmod 755 "$build/codeloops"
+version="$("$build/codeloops" --version)" || {
+  log "new binary does not run"
   exit 1
 }
 
-build="$state/build"
-rm -rf "$build"
-mkdir -p "$build"
-git --git-dir="$git_dir" archive "$target" | tar -x -C "$build"
-log "building $target"
-(cd "$build" && bash -c "$build_cmd") >&2 || fail "build failed"
-[ -x "$build/dist/codeloops" ] || fail "build produced no dist/codeloops"
-
-release="$state/releases/$target"
-mkdir -p "$release"
-install -m 755 "$build/dist/codeloops" "$release/codeloops"
-version="$("$release/codeloops" --version)" || fail "new binary does not run"
-
 # Smoke test: the new binary must serve /health on a spare port with an empty data dir.
 smoke_data="$(mktemp -d)"
-"$release/codeloops" serve --host 127.0.0.1 --port "$smoke_port" --data "$smoke_data" >/dev/null 2>&1 9>&- &
+"$build/codeloops" serve --host 127.0.0.1 --port "$smoke_port" --data "$smoke_data" >/dev/null 2>&1 9>&- &
 smoke_pid=$!
 smoke_ok=0
 wait_healthy "http://127.0.0.1:$smoke_port/health" "$version" && smoke_ok=1
 kill "$smoke_pid" 2>/dev/null || true
 wait "$smoke_pid" 2>/dev/null || true
 rm -rf "$smoke_data"
-[ "$smoke_ok" = 1 ] || fail "smoke test: new binary did not serve /health on port $smoke_port"
+if [ "$smoke_ok" != 1 ]; then
+  log "smoke test: new binary did not serve /health on port $smoke_port; live binary untouched"
+  exit 1
+fi
 
-[ -x "$bin" ] || fail "no live binary at $bin to roll back to; run deploy/install-server.sh first"
-previous_version="$("$bin" --version 2>/dev/null || echo unknown)"
+if [ ! -x "$bin" ]; then
+  log "no live binary at $bin to roll back to; run deploy/install-server.sh first"
+  exit 1
+fi
 cp -p "$bin" "$state/rollback.new"
 mv -f "$state/rollback.new" "$state/rollback"
 
@@ -169,31 +113,28 @@ live_up() {
   "${systemctl[@]}" is-active --quiet "$unit" && healthy "$health_url" "$1"
 }
 
-log "deploying $target ($previous_version -> $version)"
-swap_in "$release/codeloops"
+log "deploying $inputs ($live_version -> $version)"
+swap_in "$build/codeloops"
 "${systemctl[@]}" restart "$unit" || true
 if live_up "$version"; then
-  echo "$target" >"$state/deployed"
-  rm -f "$state/failed"
-  if [ -f "$build/deploy/deploy-api.sh" ] && ! cmp -s "$build/deploy/deploy-api.sh" "$self"; then
-    install -m 755 "$build/deploy/deploy-api.sh" "$self.new"
+  echo "$inputs" >"$state/deployed"
+  # Replace this script for the next deploy. mv swaps the inode, so the copy
+  # bash is reading now is not changed under it.
+  if ! cmp -s "$build/deploy-api.sh" "$self"; then
+    install -m 755 "$build/deploy-api.sh" "$self.new"
     mv -f "$self.new" "$self"
     log "updated $self"
   fi
-  # Keep the three newest builds for manual rollback.
-  find "$state/releases" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -rn | tail -n +4 |
-    cut -d' ' -f2- | xargs -r rm -rf
   rm -rf "$build"
-  log "deployed $target ($version)"
+  log "deployed $version ($inputs)"
   exit 0
 fi
 
-log "$target is not healthy on $health_url; rolling back to $previous_version"
+log "new binary is not healthy on $health_url; rolling back to $live_version"
 swap_in "$state/rollback"
 "${systemctl[@]}" restart "$unit" || true
-echo "$target" >"$state/failed"
-if live_up "$previous_version"; then
-  log "rolled back to $previous_version; $target is marked failed"
+if live_up "$live_version"; then
+  log "rolled back to $live_version"
   exit 1
 fi
 log "ROLLBACK FAILED: $unit is not healthy. See: journalctl --user -u $unit"
