@@ -7,12 +7,18 @@ import { parseApiKey, signatureFor } from "@codeloops/api/signing"
 import { skill } from "../../cli/src/guide.ts"
 import { agentFiles, buildSite, headers, parseChangelog } from "../src/build.ts"
 import { FLOW, flowStage } from "../src/flow.ts"
-import { isAgentId, MARKS } from "../src/icons.ts"
+import { type AgentId, agentMarkClass, isAgentId, MARKS } from "../src/icons.ts"
 import { type Frame, loopSegments, pingPong, pointOnLoop, sample, typed, visibility, within } from "../src/motion.ts"
 import { nameSlug, PLACEHOLDER_NAME } from "../src/onboard.ts"
 import { AGENTS, packetFrames, ringPoint, SCENES, sceneAt, T } from "../src/story.ts"
 
 const html = await Bun.file(join(import.meta.dir, "..", "index.html")).text()
+const css = await Bun.file(join(import.meta.dir, "..", "src", "styles.css")).text()
+
+/** Every CSS rule as [selector, declarations], comments stripped, media queries included. */
+const cssRules = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(
+  (m) => [(m[1] ?? "").trim(), (m[2] ?? "").trim()] as const,
+)
 
 describe("motion", () => {
   test("sample holds the ends and eases between frames", () => {
@@ -163,6 +169,25 @@ describe("icons", () => {
     const slots = [...html.matchAll(/data-icon="([^"]+)"/g)].map((m) => m[1] ?? "")
     expect(slots.length).toBeGreaterThan(0)
     for (const id of slots) expect(isAgentId(id)).toBe(true)
+  })
+
+  test("agent marks do not share the header logo's brand class", () => {
+    expect(html).toContain('<a class="brand"')
+    expect(html).toContain('<svg class="brand__mark"')
+    for (const id of Object.keys(MARKS) as AgentId[]) {
+      const classes = agentMarkClass(id).split(" ")
+      expect(classes.some((c) => c === "brand" || c.startsWith("brand_") || c.startsWith("brand-"))).toBe(false)
+    }
+  })
+
+  test("only the header logo rules style .brand, and the mark keeps its size", () => {
+    // A second bare .brand rule (for agent marks) once crushed the header logo to 0px wide.
+    const brandRules = cssRules.filter(([selector]) => /\.brand(?![\w-])/.test(selector))
+    expect(brandRules.map(([selector]) => selector)).toEqual([".brand"])
+    const mark = cssRules.filter(([selector]) => /\.brand__mark(?![\w-])/.test(selector))
+    expect(mark.map(([selector]) => selector)).toEqual([".brand__mark"])
+    expect(mark[0]?.[1]).toContain("width: 34px")
+    expect(mark[0]?.[1]).toContain("height: 28px")
   })
 })
 

@@ -37,6 +37,12 @@ export const MARKS: Record<AgentId, Mark> = {
 
 export const isAgentId = (id: string): id is AgentId => Object.hasOwn(MARKS, id)
 
+/**
+ * Classes on an agent mark. They must not reuse the header logo's `brand`
+ * block, or the agent mark sizing would shrink the CodeLoops logo.
+ */
+export const agentMarkClass = (id: AgentId): string => `agent-mark agent-mark--${id}`
+
 const SVG = "http://www.w3.org/2000/svg"
 let gradients = 0
 
@@ -50,14 +56,14 @@ const svgEl = (tag: string, attrs: Record<string, string>): SVGElement => {
 export function agentIcon(id: AgentId): SVGElement {
   const mark = MARKS[id]
   const icon = svgEl("svg", {
-    class: `brand brand--${id}`,
+    class: agentMarkClass(id),
     viewBox: "0 0 24 24",
     "aria-hidden": "true",
     focusable: "false",
   })
   let fill = mark.fill ?? "currentColor"
   if (mark.gradient !== undefined) {
-    const gid = `brand-${id}-${++gradients}`
+    const gid = `agent-mark-${id}-${++gradients}`
     const gradient = svgEl("linearGradient", { id: gid, x1: "0", x2: "0", y1: "0", y2: "1" })
     mark.gradient.forEach((color, i, all) => {
       gradient.append(svgEl("stop", { offset: String(i / (all.length - 1)), "stop-color": color }))

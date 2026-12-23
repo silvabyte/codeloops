@@ -293,7 +293,7 @@ h3 {
 }
 
 /* Agent brand marks sit between the window dots and the agent name. */
-.brand {
+.agent-mark {
   flex: none;
   width: 1.2em;
   height: 1.2em;
