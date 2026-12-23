@@ -213,25 +213,80 @@ codeloops connect --tenant <b data-name>your-name</b> --user <b data-name>your-n
             </p>
           </div>
         </div>
-        <ol class="steps">
-          <li>
-            <h3>Hand off</h3>
-            <p>Before you switch agents, ask the one you are in to leave a note.</p>
-            <pre><code>codeloops handoff ses_7Kq2 --agent codex --to claude --note "Next: remove cookies"</code></pre>
-          </li>
-          <li>
-            <h3>Pick up</h3>
-            <p>In the next agent, say "pick up XYZ from CodeLoops". It runs:</p>
-            <pre><code>codeloops pickup xyz --from codex --agent claude</code></pre>
-          </li>
-        </ol>
-        <p class="start__more">
-          Rather keep your sessions on your own machine? Run
-          <code>codeloops init --tenant <b data-name>your-name</b> --user <b data-name>your-name</b> &amp;&amp; codeloops serve</code>
-          and drop <code>--url</code>, or use Docker:
-          <code>docker run -p 4777:4777 -v codeloops:/data codeloops</code>.
-          <a href="https://github.com/silvabyte/codeloops#readme">Read the full guide</a>.
-        </p>
+        <div class="flow" data-flow>
+          <div class="flow__intro">
+            <h3>Then just ask.</h3>
+            <p>You talk to your agents. They run the commands.</p>
+            <button class="flow__replay" type="button" data-flow-replay>Replay</button>
+          </div>
+          <ol class="flow__steps">
+            <li class="flow__step">
+              <p class="flow__label"><b>1. Hand off.</b> Tell the agent you are in.</p>
+              <figure class="flow__win">
+                <figcaption class="flow__bar"><i data-icon="codex"></i>Codex <small>~/src/xyz</small></figcaption>
+                <div class="flow__body" data-flow-body>
+                  <p class="t t--you">&gt; hand off the remove-cookies work to Claude using CodeLoops</p>
+                  <p class="t t--tool">● codeloops handoff ses_7Kq2 --agent codex --to claude --note "Steps 1-2 done. Next: remove cookies."</p>
+                  <p class="t t--ok">Saved. Any agent can pick this up now.</p>
+                  <p class="t">● Handed off. In Claude Code, say "pick up XYZ from CodeLoops."</p>
+                </div>
+              </figure>
+            </li>
+            <li class="flow__step">
+              <p class="flow__label"><b>2. Pick up.</b> Ask the next agent for it.</p>
+              <figure class="flow__win">
+                <figcaption class="flow__bar"><i data-icon="claude"></i>Claude Code <small>~/src/xyz</small></figcaption>
+                <div class="flow__body" data-flow-body>
+                  <p class="t t--you">&gt; pick up XYZ from CodeLoops</p>
+                  <p class="t t--tool">● codeloops pickup xyz --from codex --agent claude</p>
+                  <p class="t t--out">Handoff from codex: "Steps 1-2 done. Next: remove cookies."</p>
+                  <p class="t">● Picking up at step 3: removing the cookie session store.</p>
+                </div>
+              </figure>
+            </li>
+          </ol>
+        </div>
+        <div class="selfhost">
+          <div class="selfhost__intro">
+            <h3>Or run it on your own machine.</h3>
+            <p>
+              Run the server yourself and your sessions stay on your disk as plain files. It needs
+              <a href="https://jqlang.org">jq</a> 1.7+.
+              <a href="https://github.com/silvabyte/codeloops#readme">Read the full guide</a>.
+            </p>
+          </div>
+          <div class="tabs" data-tabs>
+            <div class="tabs__list" role="tablist" aria-label="How to run your own server">
+              <button class="tabs__tab" type="button" role="tab" id="tab-binary" aria-controls="pane-binary" data-tab="binary">
+                binary
+              </button>
+              <button class="tabs__tab" type="button" role="tab" id="tab-docker" aria-controls="pane-docker" data-tab="docker">
+                docker
+              </button>
+            </div>
+            <div class="tabs__pane" role="tabpanel" id="pane-binary" aria-labelledby="tab-binary" data-pane="binary">
+              <div class="code">
+                <pre><code data-copy-text>codeloops init --tenant <b data-name>your-name</b> --user <b data-name>your-name</b>
+codeloops serve</code></pre>
+                <button class="copy-btn" type="button" data-copy>Copy</button>
+              </div>
+              <p class="tabs__note">
+                <code>init</code> saves the connection, so your agents use it without <code>--url</code>. The server
+                listens on <code>http://127.0.0.1:4777</code>.
+              </p>
+            </div>
+            <div class="tabs__pane" role="tabpanel" id="pane-docker" aria-labelledby="tab-docker" data-pane="docker">
+              <div class="code">
+                <pre><code data-copy-text>docker build -t codeloops https://github.com/silvabyte/codeloops.git
+docker run -p 4777:4777 -v codeloops:/data codeloops</code></pre>
+                <button class="copy-btn" type="button" data-copy>Copy</button>
+              </div>
+              <p class="tabs__note">
+                Then <code>docker exec</code> into it for <code>codeloops admin</code> commands.
+              </p>
+            </div>
+          </div>
+        </div>
       </section>
 
       <section class="verify" id="verify" aria-labelledby="verify-title">

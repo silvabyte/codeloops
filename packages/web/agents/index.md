@@ -25,6 +25,29 @@ Or in a terminal:
     curl -fsSL https://codeloops.ai/install.sh | sh
     codeloops connect --tenant <your name> --user <you> --agent claude
 
+## Hand off and pick up
+
+Before you switch agents, tell the one you are in: "hand off the
+remove-cookies work to Claude using CodeLoops." It runs:
+
+    codeloops handoff ses_7Kq2 --agent codex --to claude --note "Steps 1-2 done. Next: remove cookies."
+
+In the next agent, say "pick up XYZ from CodeLoops." It runs:
+
+    codeloops pickup xyz --from codex --agent claude
+
+## Run your own server
+
+Keep sessions on your disk as plain files. The server needs jq 1.7+.
+
+    codeloops init --tenant <your name> --user <you>
+    codeloops serve
+
+Or with Docker:
+
+    docker build -t codeloops https://github.com/silvabyte/codeloops.git
+    docker run -p 4777:4777 -v codeloops:/data codeloops
+
 ## Verify it
 
     codeloops save --agent claude --title "verify codeloops" --note "hello from claude"

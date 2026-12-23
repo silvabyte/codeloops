@@ -2,9 +2,9 @@
 
 A static, scroll-driven story in three scenes: the copy-paste problem, CodeLoops
 as the session layer, and a Codex to Claude Code to ChatGPT handoff. After it:
-agent-first setup tabs, a verify block with a with/without comparison, the
-agents it works with, and limits and status. Built with
-Bun's HTML bundler. No framework and no runtime dependencies.
+agent-first setup tabs, an animated hand off and pick up demo, self-hosting
+commands, a verify block with a with/without comparison, the agents it works
+with, and limits and status. Built with Bun's HTML bundler. No framework and no runtime dependencies.
 
 ## Preview locally
 
@@ -62,6 +62,8 @@ directory to `packages/web/dist`.
 | `src/icons.ts` | Inline SVG brand marks for each agent, from [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT). |
 | `src/motion.ts` | Pure helpers: eased keyframes, the loop path, typing. Unit tested. |
 | `src/main.ts` | Reads scroll progress through the sticky stage and renders each frame. |
+| `src/flow.ts` | The hand off and pick up demo: types both agent windows once they scroll into view. |
+| `src/typer.ts` | Types a block's lines in order as progress runs 0..1. Shared by the story and the demo. |
 | `src/onboard.ts` | Setup tabs (agent, terminal), the name field, copy buttons, and the with/without proof. |
 | `src/styles.css` | Visual design. Without JavaScript the story falls back to a stacked page. |
 | `agents/` | Hand-written agent docs: `llms.txt`, `index.md`, `signing.md`. `{{VERSION}}` is filled in. |
