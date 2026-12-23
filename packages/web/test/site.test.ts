@@ -6,6 +6,7 @@ import { VERSION } from "@codeloops/api"
 import { parseApiKey, signatureFor } from "@codeloops/api/signing"
 import { skill } from "../../cli/src/guide.ts"
 import { agentFiles, buildSite, headers, parseChangelog } from "../src/build.ts"
+import { FLOW, flowStage } from "../src/flow.ts"
 import { isAgentId, MARKS } from "../src/icons.ts"
 import { type Frame, loopSegments, pingPong, pointOnLoop, sample, typed, visibility, within } from "../src/motion.ts"
 import { nameSlug, PLACEHOLDER_NAME } from "../src/onboard.ts"
@@ -118,6 +119,41 @@ describe("onboarding", () => {
     expect(nameSlug("")).toBe(PLACEHOLDER_NAME)
     expect(nameSlug("---")).toBe(PLACEHOLDER_NAME)
     expect(nameSlug("x".repeat(80))).toHaveLength(40)
+  })
+})
+
+describe("hand off and pick up", () => {
+  test("the demo types the hand off, sends the session, then types the pick up", () => {
+    expect(FLOW.handoffEnd).toBeLessThanOrEqual(FLOW.sendStart)
+    expect(FLOW.sendEnd).toBeLessThanOrEqual(FLOW.pickupStart)
+    expect(flowStage(0)).toBe("handoff")
+    expect(flowStage(0.5)).toBe("send")
+    expect(flowStage(0.8)).toBe("pickup")
+    expect(flowStage(1)).toBe("done")
+  })
+
+  test("each window shows what you say and the command the agent runs", () => {
+    const flow = html.slice(html.indexOf("data-flow>"), html.indexOf('class="selfhost"'))
+    expect(flow).toContain('t--you">&gt; hand off the remove-cookies work to Claude using CodeLoops<')
+    expect(flow).toContain("codeloops handoff ses_7Kq2 --agent codex --to claude --note")
+    expect(flow).toContain('say "pick up the remove-cookies work from CodeLoops."')
+    expect(flow).toContain('t--you">&gt; pick up the remove-cookies work from CodeLoops<')
+    expect(flow).toContain("codeloops pickup remove cookies --from codex --agent claude")
+  })
+
+  test("both windows name the work the same way", () => {
+    const flow = html.slice(html.indexOf("data-flow>"), html.indexOf('class="selfhost"'))
+    const said = [...flow.matchAll(/(?:hand off|pick up) (the [\w-]+ work)/g)].map((match) => match[1])
+    expect(said).toEqual(["the remove-cookies work", "the remove-cookies work", "the remove-cookies work"])
+    expect(flow.replaceAll("~/src/xyz", "")).not.toMatch(/xyz/i)
+  })
+
+  test("self-hosting is copyable code, with the binary first and then docker", () => {
+    const selfhost = html.slice(html.indexOf('class="selfhost"'), html.indexOf('id="verify"'))
+    expect(selfhost.indexOf('data-tab="binary"')).toBeLessThan(selfhost.indexOf('data-tab="docker"'))
+    expect(selfhost).toContain("codeloops serve</code></pre>")
+    expect(selfhost).toContain("docker build -t codeloops https://github.com/silvabyte/codeloops.git")
+    expect(selfhost.match(/data-copy>/g)?.length).toBe(2)
   })
 })
 
