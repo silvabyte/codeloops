@@ -68,7 +68,8 @@ export const Principal = Schema.Struct({
   keyId: Schema.optionalKey(KeyId),
 }).annotate({
   identifier: "Principal",
-  description: "The caller resolved from the API key. agent is the key's agent label; keyId is the key in use.",
+  description:
+    "The caller, resolved from the API key that signed the request. agent is the key's agent label; keyId is that key's id.",
 })
 
 export const Handoff = Schema.Struct({

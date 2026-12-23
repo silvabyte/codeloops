@@ -3,7 +3,11 @@ import * as Schema from "effect/Schema"
 export class Unauthorized extends Schema.TaggedError<Unauthorized>()(
   "Unauthorized",
   { message: Schema.String },
-  { httpApiStatus: 401 },
+  {
+    httpApiStatus: 401,
+    description:
+      "Not authenticated. On signed endpoints: a missing, malformed, stale, replayed, or badly signed request, or an unknown or revoked API key. On login: a wrong tenant, user, or password.",
+  },
 ) {}
 
 export class Forbidden extends Schema.TaggedError<Forbidden>()(

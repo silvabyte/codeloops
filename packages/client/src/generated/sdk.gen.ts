@@ -61,7 +61,7 @@ export const authLogin = <ThrowOnError extends boolean = false>(options: Options
 /**
  * Who am I
  *
- * Who the API key belongs to.
+ * The tenant, user, and agent behind the API key that signed this request. A quick way to check your signing.
  */
 export const sessionsMe = <ThrowOnError extends boolean = false>(options?: Options<SessionsMeData, ThrowOnError>): RequestResult<SessionsMeResponses, SessionsMeErrors, ThrowOnError> => (options?.client ?? client).get<SessionsMeResponses, SessionsMeErrors, ThrowOnError>({ url: '/v1/me', ...options });
 

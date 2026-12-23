@@ -9,7 +9,7 @@ import {
   OpenApi,
 } from "effect/http-api"
 import * as Schema from "effect/Schema"
-
+import { withCodeSamples } from "./codeSamples.ts"
 import { Conflict, Forbidden, InvalidQuery, NotFound, RateLimited, Unauthorized } from "./errors.ts"
 import {
   AgentName,
@@ -45,7 +45,6 @@ import {
   UserId,
   UserList,
 } from "./schema.ts"
-
 import { SIGNATURE_SCHEME, SIGNATURE_WINDOW_SECONDS } from "./signing.ts"
 
 export * from "./errors.ts"
@@ -60,6 +59,43 @@ export const LINKS = {
   signing: "https://codeloops.ai/signing.md",
   source: "https://github.com/silvabyte/codeloops",
 } as const
+
+/**
+ * How auth works, shown as the description of the auth group so readers of
+ * the docs learn signing where they look for it.
+ */
+export const AUTH_GUIDE = `Every endpoint outside system and auth requires a signed request. Your API key is an Ed25519 private key: it signs each request, it never goes on the wire, and the server stores only its public key. There is no Basic, bearer, or password auth on signed endpoints.
+
+1. **Get an API key.** Sign up or log in (below). Both return \`token\`, an API key \`cl_<id>_<private key>\`, shown once. Its key id is \`tok_<id>\`.
+2. **Sign every request.** Send one header:
+
+\`\`\`
+Authorization: ${SIGNATURE_SCHEME} Credential=tok_<id>, Timestamp=<unix seconds>, Nonce=<nonce>, Signature=<hex>
+\`\`\`
+
+   Signature is the hex of the 64 byte Ed25519 signature over these lines joined with \`\\n\`:
+
+\`\`\`
+CODELOOPS-ED25519
+tok_<id>
+<timestamp>
+<nonce>
+<METHOD>
+<path>
+<query without "?", or empty>
+<hex SHA-256 of the body bytes>
+\`\`\`
+
+3. **Use a fresh nonce and timestamp.** The nonce is 16 to 128 random base64url characters, and the server accepts it once per key. The timestamp must be within ${SIGNATURE_WINDOW_SECONDS} seconds of the server clock. A captured request cannot be replayed, so sign again for every request, retries included.
+
+The easy way is \`codeloops sign\`, which prints the header:
+
+\`\`\`sh
+curl https://api.codeloops.ai/v1/me \\
+  -H "Authorization: $(codeloops sign GET /v1/me)"
+\`\`\`
+
+Every operation below has a signed curl sample. Without the CLI, \`scripts/sign-request.sh\` signs with OpenSSL. Signing guide and test vector: ${LINKS.signing}. A missing, unsigned, stale, replayed, or tampered request gets 401.`
 
 /** The authenticated caller, provided to every handler by {@link Authentication}. */
 export class CurrentPrincipal extends Context.Service<CurrentPrincipal, Principal>()("codeloops/CurrentPrincipal") {}
@@ -92,31 +128,37 @@ const SystemGroup = HttpApiGroup.make("system").add(
   HttpApiEndpoint.get("health", "/health", { success: Health }).annotate(OpenApi.Summary, "Health and signup mode"),
 )
 
-const AuthGroup = HttpApiGroup.make("auth").add(
-  HttpApiEndpoint.post("signup", "/v1/signup", {
-    payload: Signup,
-    success: HttpApiSchema.status(201)(IssuedToken),
-    error: [Forbidden, Conflict, RateLimited],
-  })
-    .annotate(OpenApi.Summary, "Sign up")
-    .annotate(
-      OpenApi.Description,
-      "Create an account and get an API key. No auth. Without invite, creates a new tenant and makes you its admin (servers in open signup mode only); this needs a password, and example names such as acme, demo, and test are reserved. With an invite code, joins the tenant that issued it. Rate limited per client address; a 429 carries Retry-After.",
-    ),
-  HttpApiEndpoint.post("login", "/v1/login", {
-    payload: Login,
-    success: IssuedToken,
-    error: [Unauthorized, RateLimited],
-  })
-    .annotate(OpenApi.Summary, "Log in with a password")
-    .annotate(OpenApi.Description, "Exchange tenant, user, and password for a new API key. No auth."),
-)
+const AuthGroup = HttpApiGroup.make("auth")
+  .annotate(OpenApi.Description, AUTH_GUIDE)
+  .annotate(OpenApi.ExternalDocs, { description: "Signing guide with a test vector", url: LINKS.signing })
+  .add(
+    HttpApiEndpoint.post("signup", "/v1/signup", {
+      payload: Signup,
+      success: HttpApiSchema.status(201)(IssuedToken),
+      error: [Forbidden, Conflict, RateLimited],
+    })
+      .annotate(OpenApi.Summary, "Sign up")
+      .annotate(
+        OpenApi.Description,
+        "Create an account and get an API key. No auth. Without invite, creates a new tenant and makes you its admin (servers in open signup mode only); this needs a password, and example names such as acme, demo, and test are reserved. With an invite code, joins the tenant that issued it. Rate limited per client address; a 429 carries Retry-After.",
+      ),
+    HttpApiEndpoint.post("login", "/v1/login", {
+      payload: Login,
+      success: IssuedToken,
+      error: [Unauthorized, RateLimited],
+    })
+      .annotate(OpenApi.Summary, "Log in with a password")
+      .annotate(OpenApi.Description, "Exchange tenant, user, and password for a new API key. No auth."),
+  )
 
 const SessionsGroup = HttpApiGroup.make("sessions")
   .add(
     HttpApiEndpoint.get("me", "/v1/me", { success: Principal })
       .annotate(OpenApi.Summary, "Who am I")
-      .annotate(OpenApi.Description, "Who the API key belongs to."),
+      .annotate(
+        OpenApi.Description,
+        "The tenant, user, and agent behind the API key that signed this request. A quick way to check your signing.",
+      ),
     HttpApiEndpoint.post("create", "/v1/sessions", {
       payload: CreateSession,
       success: HttpApiSchema.status(201)(Session),
@@ -282,13 +324,14 @@ export class CodeLoopsApi extends HttpApi.make("codeloops")
     OpenApi.annotations({
       title: "CodeLoops",
       version: VERSION,
-      description: `The session layer for AI agents. Sessions are append-only NDJSON logs scoped by tenant and user. Any agent can save, find, hand off, and pick up a session. Every endpoint is rate limited per client address and may answer 429 RateLimited with a Retry-After header. Agents: start with ${LINKS.llms}. A compact text version of this reference is at /docs.md.`,
+      description: `The session layer for AI agents. Sessions are append-only NDJSON logs scoped by tenant and user. Any agent can save, find, hand off, and pick up a session. Every endpoint is rate limited per client address and may answer 429 RateLimited with a Retry-After header. Every endpoint outside system and auth needs a request signed with your API key (${SIGNATURE_SCHEME}, one-time nonces); the auth section explains how. Agents: start with ${LINKS.llms}. A compact text version of this reference is at /docs.md.`,
       license: { name: "MIT", url: "https://opensource.org/licenses/MIT" },
       summary: "The session layer for your AI agents.",
       servers: [
         { url: "https://api.codeloops.ai", description: "Hosted CodeLoops" },
         { url: "http://127.0.0.1:4777", description: "Local `codeloops serve`" },
       ],
+      transform: withCodeSamples,
     }),
   ) {}
 

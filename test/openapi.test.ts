@@ -6,14 +6,22 @@ import { generateClient } from "../scripts/gen-client.ts"
 import { renderSpec, SPEC_PATH } from "../scripts/gen-openapi.ts"
 import { ROOT, tempDir } from "./helpers.ts"
 
+interface Operation {
+  operationId: string
+  summary?: string
+  description?: string
+  security?: unknown[]
+  requestBody?: unknown
+  responses: Record<string, { description?: string }>
+  "x-codeSamples"?: { lang: string; label: string; source: string }[]
+}
+
 interface Spec {
   openapi: string
   info: { title: string; license?: { name: string } }
   servers?: { url: string }[]
-  paths: Record<
-    string,
-    Record<string, { operationId: string; summary?: string; security?: unknown[]; responses: Record<string, unknown> }>
-  >
+  tags: { name: string; description?: string; externalDocs?: { url: string } }[]
+  paths: Record<string, Record<string, Operation>>
   components: { schemas: Record<string, unknown>; securitySchemes: Record<string, { type: string; scheme: string }> }
 }
 
@@ -96,7 +104,7 @@ describe("OpenAPI generation", () => {
     }
   })
 
-  test("signup and login are public; every other /v1 operation requires an API key and documents 401", () => {
+  test("signup and login are public; every other /v1 operation requires a signed request and documents 401", () => {
     const pub = ["/v1/signup", "/v1/login"]
     for (const path of pub) {
       expect(spec.paths[path]?.post?.security ?? []).toEqual([])
@@ -110,6 +118,51 @@ describe("OpenAPI generation", () => {
         expect(op.responses["401"]).toBeDefined()
       }
     }
+  })
+
+  test("the auth section teaches Ed25519 signing with one-time nonces", () => {
+    const auth = spec.tags.find((tag) => tag.name === "auth")
+    const guide = auth?.description ?? ""
+    for (const text of [
+      "Authorization: CodeLoops-Ed25519 Credential=tok_<id>, Timestamp=<unix seconds>, Nonce=<nonce>, Signature=<hex>",
+      "CODELOOPS-ED25519\ntok_<id>\n<timestamp>\n<nonce>\n<METHOD>\n<path>",
+      "once per key",
+      "within 300 seconds",
+      "$(codeloops sign GET /v1/me)",
+      "https://codeloops.ai/signing.md",
+    ]) {
+      expect(guide).toContain(text)
+    }
+    expect(auth?.externalDocs?.url).toBe("https://codeloops.ai/signing.md")
+  })
+
+  test("every operation has a curl sample that signs exactly when the operation requires auth", () => {
+    for (const [path, methods] of Object.entries(spec.paths)) {
+      for (const [method, op] of Object.entries(methods)) {
+        const samples = op["x-codeSamples"] ?? []
+        expect(samples.map((sample) => sample.label)).toEqual(["curl"])
+        const source = samples[0]?.source ?? ""
+        const shellPath = path.replace(/\{(\w+)\}/g, (_, name: string) => `$${name.toUpperCase()}`)
+        const quote = shellPath.includes("$") ? '"' : ""
+        expect(source).toContain(`curl ${quote}https://api.codeloops.ai${shellPath}${quote}`)
+        if ((op.security ?? []).length > 0) {
+          expect(source).toContain(`-H "Authorization: $(codeloops sign ${method.toUpperCase()} ${quote}${shellPath}`)
+          expect(source.includes("--file body.json")).toBe(op.requestBody !== undefined)
+        } else {
+          expect(source).not.toContain("Authorization")
+        }
+      }
+    }
+  })
+
+  test("no stale auth: no Basic or bearer schemes or headers, and me and 401 describe signed requests", () => {
+    expect(JSON.stringify(spec)).not.toMatch(/Authorization: (Basic|Bearer)/i)
+    for (const scheme of Object.values(spec.components.securitySchemes)) {
+      expect(["basic", "bearer"]).not.toContain(scheme.scheme.toLowerCase())
+    }
+    const me = spec.paths["/v1/me"]?.get
+    expect(me?.description).toContain("signed this request")
+    expect(me?.responses["401"]?.description).toContain("signed")
   })
 
   test("domain schemas are named components", () => {

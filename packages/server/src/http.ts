@@ -409,6 +409,19 @@ const userHandlers = ({ directory }: Services) =>
 /** Scalar pinned to the version Effect bundles, loaded from jsDelivr so /docs stays a few KB. */
 export const SCALAR_VERSION = "1.81.0"
 
+/**
+ * Scalar settings for /docs. Scalar renders the custom CodeLoops-Ed25519 HTTP
+ * scheme as Basic auth in its generated snippets and request runner, and it
+ * cannot sign in the browser. So /docs shows only the spec's x-codeSamples
+ * (curl signed with `codeloops sign`) and no Test Request button.
+ * hiddenClients is a Scalar option that Effect's ScalarConfig type omits.
+ */
+export const SCALAR_CONFIG: HttpApiScalar.ScalarConfig & { readonly hiddenClients: true } = {
+  hiddenClients: true,
+  hideTestRequestButton: true,
+  authentication: { preferredSecurityScheme: "signed" },
+}
+
 /** /docs.md: the whole API as compact markdown, rendered once. */
 const markdownDocs = HttpRouter.use((router) => {
   let body: string | undefined
@@ -436,6 +449,6 @@ export const routes = (services: Services) =>
       ]),
       Layer.provide(authenticationLayer(services)),
     ),
-    HttpApiScalar.layerCdn(CodeLoopsApi, { path: "/docs", version: SCALAR_VERSION }),
+    HttpApiScalar.layerCdn(CodeLoopsApi, { path: "/docs", version: SCALAR_VERSION, scalar: SCALAR_CONFIG }),
     markdownDocs,
   ).pipe(Layer.provide(HttpServer.layerServices))
