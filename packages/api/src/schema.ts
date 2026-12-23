@@ -316,6 +316,26 @@ export const Health = Schema.Struct({ ok: Schema.Boolean, version: Schema.String
   identifier: "Health",
 })
 
+export const ApiIndex = Schema.Struct({
+  name: Schema.String,
+  description: Schema.String,
+  version: Schema.String,
+  signup: SignupMode,
+  links: Schema.Struct({
+    docs: Schema.String,
+    docsMarkdown: Schema.String,
+    openapi: Schema.String,
+    health: Schema.String,
+    signing: Schema.String,
+    llms: Schema.String,
+    source: Schema.String,
+  }),
+}).annotate({
+  identifier: "ApiIndex",
+  description:
+    "The API front door: what this server is and where its docs live. Links are relative to this server or absolute.",
+})
+
 export type Principal = typeof Principal.Type
 export type Session = typeof Session.Type
 export type Entry = typeof Entry.Type

@@ -189,6 +189,7 @@ are only sent to that profile's server.
 
 | Method and path | Purpose |
 | --- | --- |
+| `GET /` | API index: name, version, signup mode, and links to the docs (no auth). |
 | `GET /health` | Liveness, version, and signup mode (no auth). |
 | `POST /v1/signup` | Create an account, get an API key (no auth). |
 | `POST /v1/login` | Password for a new API key (no auth). |
@@ -210,7 +211,9 @@ are only sent to that profile's server.
 | `GET/POST /v1/users` | Tenant admins list and add users. |
 | `POST /v1/invites` | Tenant admins create a single-use invite code. |
 
-`/openapi.json` serves the spec; `/docs` serves interactive docs.
+`/openapi.json` serves the spec, `/docs` serves interactive docs (Scalar, pinned,
+loaded from jsDelivr), and `/docs.md` serves the whole API as compact markdown for
+agents. The spec lists the hosted and local servers and a summary per operation.
 
 ## Search and pickup
 

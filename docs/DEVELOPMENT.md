@@ -36,7 +36,8 @@ bun run web:dev      # landing page dev server; see packages/web/README.md
 | `packages/server/src/ndjson.ts` | Append-only NDJSON I/O. |
 | `packages/server/src/jq.ts` | Sandboxed jq runner. |
 | `packages/server/src/context.ts` | Markdown pickup briefing. |
-| `packages/server/src/http.ts` | Effect handlers and auth middleware. |
+| `packages/server/src/http.ts` | Effect handlers, auth middleware, the API index, `/docs`, and `/docs.md`. |
+| `packages/server/src/apidocs.ts` | Markdown API reference rendered from the OpenAPI spec. |
 | `packages/server/src/signing.ts` | Signed request verification and the nonce cache. |
 | `packages/server/src/log.ts` | Structured server logs and secret redaction. |
 | `packages/server/src/trace.ts` | Request ids and the one-line-per-request log. |

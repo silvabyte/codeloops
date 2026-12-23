@@ -3,13 +3,38 @@
   "info": {
     "title": "CodeLoops",
     "version": "0.2.0",
-    "description": "The session layer for AI agents. Sessions are append-only NDJSON logs scoped by tenant and user. Any agent can save, find, hand off, and pick up a session. Every endpoint is rate limited per client address and may answer 429 RateLimited with a Retry-After header.",
+    "description": "The session layer for AI agents. Sessions are append-only NDJSON logs scoped by tenant and user. Any agent can save, find, hand off, and pick up a session. Every endpoint is rate limited per client address and may answer 429 RateLimited with a Retry-After header. Agents: start with https://codeloops.ai/llms.txt. A compact text version of this reference is at /docs.md.",
     "license": {
       "name": "MIT",
       "url": "https://opensource.org/licenses/MIT"
-    }
+    },
+    "summary": "The session layer for your AI agents."
   },
   "paths": {
+    "/": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "system.index",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The API front door: what this server is and where its docs live. Links are relative to this server or absolute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiIndex"
+                }
+              }
+            }
+          }
+        },
+        "description": "What this server is, its version, and links to the docs, spec, and signing guide. No auth.",
+        "summary": "API index"
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -29,7 +54,8 @@
               }
             }
           }
-        }
+        },
+        "summary": "Health and signup mode"
       }
     },
     "/v1/signup": {
@@ -83,6 +109,7 @@
           }
         },
         "description": "Create an account and get an API key. No auth. Without invite, creates a new tenant and makes you its admin (servers in open signup mode only). With an invite code, joins the tenant that issued it. Rate limited per client address; a 429 carries Retry-After.",
+        "summary": "Sign up",
         "requestBody": {
           "content": {
             "application/json": {
@@ -136,6 +163,7 @@
           }
         },
         "description": "Exchange tenant, user, and password for a new API key. No auth.",
+        "summary": "Log in with a password",
         "requestBody": {
           "content": {
             "application/json": {
@@ -182,7 +210,8 @@
             }
           }
         },
-        "description": "Who the API key belongs to."
+        "description": "Who the API key belongs to.",
+        "summary": "Who am I"
       }
     },
     "/v1/sessions": {
@@ -220,6 +249,7 @@
           }
         },
         "description": "Create a session, optionally with its first entries.",
+        "summary": "Save a session",
         "requestBody": {
           "content": {
             "application/json": {
@@ -327,7 +357,8 @@
             }
           }
         },
-        "description": "Find visible sessions, newest first. q matches title, project, summary, tags, agents, handoff notes, and entry text."
+        "description": "Find visible sessions, newest first. q matches title, project, summary, tags, agents, handoff notes, and entry text.",
+        "summary": "Find sessions"
       }
     },
     "/v1/sessions/{id}": {
@@ -382,7 +413,8 @@
               }
             }
           }
-        }
+        },
+        "summary": "Get a session"
       },
       "patch": {
         "tags": [
@@ -447,6 +479,7 @@
           }
         },
         "description": "Update metadata or archive. Appends a registry event; nothing is overwritten.",
+        "summary": "Update or archive a session",
         "requestBody": {
           "content": {
             "application/json": {
@@ -523,6 +556,7 @@
           }
         },
         "description": "Append entries to the session log. Entries are immutable.",
+        "summary": "Append entries",
         "requestBody": {
           "content": {
             "application/json": {
@@ -603,7 +637,8 @@
               }
             }
           }
-        }
+        },
+        "summary": "Page through entries"
       }
     },
     "/v1/sessions/{id}/ndjson": {
@@ -659,7 +694,8 @@
             }
           }
         },
-        "description": "The raw session log, one JSON entry per line."
+        "description": "The raw session log, one JSON entry per line.",
+        "summary": "Export raw NDJSON"
       }
     },
     "/v1/sessions/{id}/handoff": {
@@ -726,6 +762,7 @@
           }
         },
         "description": "Leave a handoff note so another agent can continue.",
+        "summary": "Hand off",
         "requestBody": {
           "content": {
             "application/json": {
@@ -802,6 +839,7 @@
           }
         },
         "description": "Get the full context to continue a session and record that this agent picked it up.",
+        "summary": "Pick up a session",
         "requestBody": {
           "content": {
             "application/json": {
@@ -859,6 +897,7 @@
           }
         },
         "description": "One call for \"pick up my XYZ session from Claude\": finds the best visible match and picks it up.",
+        "summary": "Find and pick up",
         "requestBody": {
           "content": {
             "application/json": {
@@ -926,6 +965,7 @@
           }
         },
         "description": "Run a jq filter over the NDJSON records the caller can see.",
+        "summary": "Run a jq query",
         "requestBody": {
           "content": {
             "application/json": {
@@ -972,7 +1012,8 @@
             }
           }
         },
-        "description": "Active API keys: your own, or every key in the tenant for tenant admins."
+        "description": "Active API keys: your own, or every key in the tenant for tenant admins.",
+        "summary": "List API keys"
       },
       "post": {
         "tags": [
@@ -1008,6 +1049,7 @@
           }
         },
         "description": "Issue another API key for yourself, for example one per agent.",
+        "summary": "Issue an API key",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1073,7 +1115,8 @@
             }
           }
         },
-        "description": "Revoke an API key. Members revoke their own keys; tenant admins revoke any key in the tenant."
+        "description": "Revoke an API key. Members revoke their own keys; tenant admins revoke any key in the tenant.",
+        "summary": "Revoke an API key"
       }
     },
     "/v1/me/password": {
@@ -1104,6 +1147,7 @@
           }
         },
         "description": "Set or change your password, so you can log in from a new machine.",
+        "summary": "Set your password",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1159,7 +1203,8 @@
               }
             }
           }
-        }
+        },
+        "summary": "List users"
       },
       "post": {
         "tags": [
@@ -1215,6 +1260,7 @@
           }
         },
         "description": "Tenant admins add users to their own tenant and receive an API key for them.",
+        "summary": "Add a user",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1272,6 +1318,7 @@
           }
         },
         "description": "Tenant admins create a single-use invite code. Anyone holding it can sign up into this tenant.",
+        "summary": "Create an invite",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2305,11 +2352,73 @@
           "invite"
         ],
         "description": "open: anyone can create a new tenant and becomes its admin. invite: signup needs an invite code. In both modes, joining an existing tenant needs an invite from one of its admins."
+      },
+      "ApiIndex": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "signup": {
+            "$ref": "#/components/schemas/SignupMode"
+          },
+          "links": {
+            "type": "object",
+            "properties": {
+              "docs": {
+                "type": "string"
+              },
+              "docsMarkdown": {
+                "type": "string"
+              },
+              "openapi": {
+                "type": "string"
+              },
+              "health": {
+                "type": "string"
+              },
+              "signing": {
+                "type": "string"
+              },
+              "llms": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "docs",
+              "docsMarkdown",
+              "openapi",
+              "health",
+              "signing",
+              "llms",
+              "source"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "version",
+          "signup",
+          "links"
+        ],
+        "additionalProperties": false,
+        "description": "The API front door: what this server is and where its docs live. Links are relative to this server or absolute."
       }
     },
     "securitySchemes": {
       "signed": {
-        "description": "Every request is signed with the API key, which never goes on the wire. An API key is `cl_<id>_<private key>`: key id `tok_<id>`, and a 32 byte Ed25519 private key (RFC 8032 seed), base64url. The server stores only the public key. Send `Authorization: CodeLoops-Ed25519 Credential=<key id>, Timestamp=<unix seconds>, Nonce=<16-128 base64url chars>, Signature=<hex>`, where Signature is the hex of the 64 byte Ed25519 signature of canonical, and canonical joins with newlines: CODELOOPS-ED25519, key id, timestamp, nonce, METHOD, path, query without \"?\", hex(SHA-256(body)). Timestamps must be within 300 seconds of the server clock, and each nonce is accepted once per key. `codeloops sign` prints the header; packages/api/src/signing.ts is the reference implementation.",
+        "description": "Every request is signed with the API key, which never goes on the wire. An API key is `cl_<id>_<private key>`: key id `tok_<id>`, and a 32 byte Ed25519 private key (RFC 8032 seed), base64url. The server stores only the public key. Send `Authorization: CodeLoops-Ed25519 Credential=<key id>, Timestamp=<unix seconds>, Nonce=<16-128 base64url chars>, Signature=<hex>`, where Signature is the hex of the 64 byte Ed25519 signature of canonical, and canonical joins with newlines: CODELOOPS-ED25519, key id, timestamp, nonce, METHOD, path, query without \"?\", hex(SHA-256(body)). Timestamps must be within 300 seconds of the server clock, and each nonce is accepted once per key. `codeloops sign` prints the header, and scripts/sign-request.sh signs with openssl. Signing guide with a test vector: https://codeloops.ai/signing.md. Reference implementation: packages/api/src/signing.ts.",
         "type": "http",
         "scheme": "CodeLoops-Ed25519"
       }
@@ -2331,6 +2440,16 @@
     },
     {
       "name": "users"
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://api.codeloops.ai",
+      "description": "Hosted CodeLoops"
+    },
+    {
+      "url": "http://127.0.0.1:4777",
+      "description": "Local `codeloops serve`"
     }
   ]
 }

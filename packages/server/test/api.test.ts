@@ -26,6 +26,29 @@ describe("REST API", () => {
     expect(response.body).toEqual({ ok: true, version: "0.2.0", signup: "invite" })
   })
 
+  test("the root is an index that points at the docs, not a 404", async () => {
+    const response = await server.call("GET", "/")
+    expect(response.status).toBe(200)
+    expect(response.body).toMatchObject({
+      name: "CodeLoops",
+      version: "0.2.0",
+      links: { docs: "/docs", docsMarkdown: "/docs.md", openapi: "/openapi.json" },
+    })
+  })
+
+  test("docs.md is the whole API as markdown and /docs stays small", async () => {
+    const md = await fetch(`${server.url}/docs.md`)
+    expect(md.status).toBe(200)
+    expect(md.headers.get("content-type")).toContain("text/markdown")
+    const text = await md.text()
+    expect(text).toContain("# CodeLoops API")
+    expect(text).toContain("### POST /v1/sessions/{id}/handoff: Hand off")
+    expect(text).toContain("### Session")
+    const docs = await fetch(`${server.url}/docs`)
+    expect(docs.status).toBe(200)
+    expect((await docs.text()).length).toBeLessThan(200_000)
+  })
+
   test("every /v1 route except signup and login requires a valid API key", async () => {
     for (const path of ["/v1/me", "/v1/sessions", "/v1/users", "/v1/keys"]) {
       expect((await server.call("GET", path)).status).toBe(401)

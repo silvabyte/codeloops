@@ -9,9 +9,10 @@ import { ROOT, tempDir } from "./helpers.ts"
 interface Spec {
   openapi: string
   info: { title: string; license?: { name: string } }
+  servers?: { url: string }[]
   paths: Record<
     string,
-    Record<string, { operationId: string; security?: unknown[]; responses: Record<string, unknown> }>
+    Record<string, { operationId: string; summary?: string; security?: unknown[]; responses: Record<string, unknown> }>
   >
   components: { schemas: Record<string, unknown>; securitySchemes: Record<string, { type: string; scheme: string }> }
 }
@@ -52,6 +53,7 @@ describe("OpenAPI generation", () => {
     )
     expect(operations.sort()).toEqual(
       [
+        "GET / system.index",
         "GET /health system.health",
         "GET /v1/me sessions.me",
         "POST /v1/sessions sessions.create",
@@ -76,6 +78,15 @@ describe("OpenAPI generation", () => {
         "POST /v1/me/password account.setPassword",
       ].sort(),
     )
+  })
+
+  test("agents get a base URL and a summary for every operation", () => {
+    expect(spec.servers?.[0]?.url).toBe("https://api.codeloops.ai")
+    for (const methods of Object.values(spec.paths)) {
+      for (const op of Object.values(methods)) {
+        expect(op.summary?.length ?? 0).toBeGreaterThan(0)
+      }
+    }
   })
 
   test("the spec is append-only: no DELETE or PUT operations", () => {
