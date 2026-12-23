@@ -14,8 +14,29 @@ bun run web:preview    # serve the build at http://localhost:4778 (PORT=... to c
 
 ## Deploy
 
-`packages/web/dist` is a plain static site: one `index.html` plus hashed JS, CSS,
-and SVG files with relative paths. Any static host works.
+`packages/web/dist` is a plain static site: `index.html` plus hashed JS, CSS,
+and SVG files with relative paths, self-hosted fonts in `fonts/`, and the files
+agents read. Any static host works; `_headers` (content types and a CSP that
+pins the inline script by hash) is the Cloudflare Pages format.
+
+The build also writes:
+
+| File | What it is |
+| --- | --- |
+| `llms.txt` | The agent guide: install, connect, done means, limits. Source: `agents/llms.txt`. |
+| `index.md` | The page as markdown. Source: `agents/index.md`. |
+| `skill.md` | The agent skill, from `packages/cli/src/guide.ts`. |
+| `cli.md` | Every command's help, from `packages/cli/src/help.ts`. |
+| `api.md` | The REST API, rendered from the OpenAPI spec. |
+| `signing.md` | Request signing with a test vector. Source: `agents/signing.md`. |
+| `changelog.md`, `changelog.json` | `CHANGELOG.md` and a feed parsed from it. |
+| `llms-full.txt` | All of the above in one file. |
+| `install.sh` | `scripts/install.sh`. |
+| `404.html` | A real 404. With it, Pages stops serving the landing page for unknown paths. |
+| `robots.txt`, `sitemap.xml`, `og.png` | Crawling rules (search and agents yes, training no), sitemap, social card. |
+
+`bun run web:dev` serves the page with system fonts; the build adds the
+self-hosted ones.
 
 Cloudflare Pages (codeloops.ai deploys automatically on push to `main`; see
 [deploy](../../docs/DEPLOY.md#landing-page)). By hand:
@@ -40,8 +61,10 @@ directory to `packages/web/dist`.
 | `src/motion.ts` | Pure helpers: eased keyframes, the loop path, typing. Unit tested. |
 | `src/main.ts` | Reads scroll progress through the sticky stage and renders each frame. |
 | `src/styles.css` | Visual design. Without JavaScript the story falls back to a stacked page. |
-| `src/build.ts`, `src/preview.ts` | Static build and a local server for the build. |
+| `agents/` | Hand-written agent docs: `llms.txt`, `index.md`, `signing.md`. `{{VERSION}}` is filled in. |
+| `src/build.ts`, `src/preview.ts` | Static build (page, agent files, headers) and a local server that 404s like Pages. |
 | `test/site.test.ts` | Motion math, story timing, copy rules, and a real build. |
+| `public/og.png` | 1200x630 social card, made from `brand/svg/codeloops_banner.svg`. |
 | `brand/` | Brand masters (`png/` and `svg/`): banner, icon, and logo. Source files only; the build does not ship them. |
 
 To change the story, edit the copy in `index.html` and the timings in

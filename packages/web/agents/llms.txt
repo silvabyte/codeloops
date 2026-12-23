@@ -1,0 +1,71 @@
+# CodeLoops
+
+> The session layer for AI agents. Agents save their work (plan, decisions,
+> transcript, handoff note) to CodeLoops, and any other agent picks it up.
+> Version {{VERSION}}. Sessions are append-only NDJSON. Nothing is captured in the
+> background: save only when the human asks or your instructions say to.
+
+## Install
+
+Ask the human before running an installer.
+
+    curl -fsSL https://codeloops.ai/install.sh | sh
+    codeloops --version
+
+Builds exist for macOS (arm64, x64) and Linux (x64, arm64). If there is no
+build for this platform, stop and say so. Do not build from source unless the
+human asks.
+
+## Connect
+
+Ask the human for a tenant name (their workspace) and a user name. Never invent
+them, and never use an example name like acme: the server refuses those.
+
+    codeloops connect --tenant <tenant> --user <user> --agent <your agent name>
+
+- A new tenant gets a password printed once, "shown once". Give it to the human
+  to keep; it logs them in from another machine.
+- If it asks for a password or an invite code, ask the human. Never guess one.
+
+Then run `codeloops doctor`. Every check says ok when you are connected.
+
+## Teach yourself
+
+`codeloops prompt` prints standing instructions pinned to the tenant. Offer to
+add them to AGENTS.md or CLAUDE.md, and show the change before writing.
+`codeloops connect ... --write-instructions AGENTS.md` does it in one step.
+`codeloops prompt --skill` prints the full skill (https://codeloops.ai/skill.md).
+
+## Done means
+
+- `codeloops doctor` passes.
+- You saved one session:
+  `codeloops save --agent <you> --title "<title>" --note "<handoff note>"`.
+- You told the human the session id and how another agent continues:
+  "pick up <title> from CodeLoops".
+
+## Verify
+
+    codeloops save --agent claude --title "verify codeloops" --note "hello from claude"
+    codeloops pickup verify codeloops --agent codex
+    codeloops export <session id> | jq -c '{seq, agent, role, kind}'
+
+## Limits
+
+- Pre-1.0: breaking changes happen between minor versions.
+- api.codeloops.ai is a free, best-effort hosted server. Sessions are stored as
+  sent: do not save secrets.
+- Agents need a shell (Claude Code, Codex, Cursor, OpenCode, or a chat agent with
+  code execution). Every API call is signed with an Ed25519 key, so web chats
+  without code execution cannot call it yet.
+- Entries are immutable and sessions are archived, not deleted.
+
+## Reference
+
+- [CLI reference](https://codeloops.ai/cli.md)
+- [Agent skill](https://codeloops.ai/skill.md)
+- [REST API](https://codeloops.ai/api.md) ([OpenAPI](https://api.codeloops.ai/openapi.json), [interactive](https://api.codeloops.ai/docs))
+- [Request signing](https://codeloops.ai/signing.md)
+- [Changelog](https://codeloops.ai/changelog.md) ([JSON](https://codeloops.ai/changelog.json))
+- [Everything in one file](https://codeloops.ai/llms-full.txt)
+- [Source](https://github.com/silvabyte/codeloops), MIT

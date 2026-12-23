@@ -10,5 +10,9 @@
     "dev": "bun ./index.html",
     "build": "bun src/build.ts",
     "preview": "bun src/preview.ts"
+  },
+  "dependencies": {
+    "@codeloops/api": "workspace:*",
+    "effect": "4.2.1"
   }
 }

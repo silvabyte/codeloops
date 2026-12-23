@@ -9,8 +9,16 @@ const server = Bun.serve({
   async fetch(request) {
     const path = normalize(decodeURIComponent(new URL(request.url).pathname)).replace(/^(\.\.[/\\])+/, "")
     const file = Bun.file(join(dist, path.endsWith("/") ? `${path}index.html` : path))
-    if (await file.exists()) return new Response(file)
-    return new Response("Not found", { status: 404 })
+    if (await file.exists()) {
+      const type = /\.(md)$/.test(path)
+        ? "text/markdown; charset=utf-8"
+        : /\.(txt|sh)$/.test(path)
+          ? "text/plain; charset=utf-8"
+          : undefined
+      return new Response(file, type === undefined ? {} : { headers: { "content-type": type } })
+    }
+    // Like Cloudflare Pages with a top-level 404.html: a real 404, never the landing page.
+    return new Response(Bun.file(join(dist, "404.html")), { status: 404, headers: { "content-type": "text/html" } })
   },
 })
 

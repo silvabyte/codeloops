@@ -31,6 +31,8 @@
     "@biomejs/biome": "2.3.10",
     "@commitlint/cli": "^19.8.0",
     "@commitlint/config-conventional": "^19.8.0",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/schibsted-grotesk": "^5.3.1",
     "@hey-api/openapi-ts": "0.99.0",
     "@types/bun": "latest",
     "husky": "^9.1.7",
