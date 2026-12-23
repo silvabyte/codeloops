@@ -1112,6 +1112,95 @@ html:not(.js) .proof__toggle,
   color: var(--muted);
 }
 
+/* Where CodeLoops fits */
+
+.fits {
+  padding: clamp(56px, 8vw, 104px) var(--edge);
+  border-top: 1.5px solid var(--ink);
+}
+
+.fits__intro {
+  max-width: 44rem;
+  margin-bottom: 36px;
+}
+
+.fits h2 {
+  font-size: clamp(2rem, 4vw, 3.2rem);
+  line-height: 1;
+  margin-bottom: 0.5em;
+}
+
+.fits__intro p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.fits__list {
+  max-width: 72rem;
+  margin: 0 0 1.4em;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1.5px solid var(--ink);
+}
+
+.fits__list li {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px clamp(20px, 3vw, 40px);
+  align-items: baseline;
+  padding: 20px 0;
+  border-top: 1.5px solid var(--ink);
+}
+
+.fits__list h3 {
+  font-size: 1.25rem;
+}
+
+.fits__list h3 span {
+  display: block;
+  margin-top: 0.15em;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.fits__list p {
+  margin: 0;
+}
+
+.fits__list b {
+  display: block;
+  margin-bottom: 0.15em;
+  font: 600 0.72rem var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.fits__them {
+  color: var(--muted);
+}
+
+.fits__them b {
+  color: var(--muted);
+}
+
+.fits__us {
+  padding-left: 14px;
+  border-left: 3px solid var(--loop);
+  font-weight: 500;
+}
+
+.fits__us b {
+  color: var(--loop);
+}
+
+.fits__note {
+  max-width: 48rem;
+  margin: 0;
+  color: var(--muted);
+}
+
 /* Limits */
 
 .limits {
@@ -1330,6 +1419,7 @@ html:not(.js) .scenes {
   .flow,
   .flow__steps,
   .selfhost,
+  .fits__list li,
   .faq dl,
   .verify,
   .proof__panes,

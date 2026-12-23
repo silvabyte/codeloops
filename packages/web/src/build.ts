@@ -97,7 +97,17 @@ Sitemap: ${SITE}/sitemap.xml
 `
 
 /** Files listed in the sitemap, besides the home page. */
-const DOCS = ["llms.txt", "llms-full.txt", "index.md", "cli.md", "api.md", "skill.md", "signing.md", "changelog.md"]
+const DOCS = [
+  "llms.txt",
+  "llms-full.txt",
+  "index.md",
+  "compare.md",
+  "cli.md",
+  "api.md",
+  "skill.md",
+  "signing.md",
+  "changelog.md",
+]
 
 const sitemap = (): string =>
   `<?xml version="1.0" encoding="UTF-8"?>
@@ -173,6 +183,7 @@ export const agentFiles = async (): Promise<Record<string, string>> => {
   const files: Record<string, string> = {
     "llms.txt": fill(await read(join(root, "agents", "llms.txt"))),
     "index.md": fill(await read(join(root, "agents", "index.md"))),
+    "compare.md": fill(await read(join(root, "agents", "compare.md"))),
     "signing.md": await read(join(root, "agents", "signing.md")),
     "skill.md": skill(),
     "cli.md": cliMarkdown(),

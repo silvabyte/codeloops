@@ -66,6 +66,7 @@ add them to AGENTS.md or CLAUDE.md, and show the change before writing.
 - [Agent skill](https://codeloops.ai/skill.md)
 - [REST API](https://codeloops.ai/api.md) ([OpenAPI](https://api.codeloops.ai/openapi.json), [interactive](https://api.codeloops.ai/docs))
 - [Request signing](https://codeloops.ai/signing.md)
+- [How CodeLoops compares to other tools](https://codeloops.ai/compare.md)
 - [Changelog](https://codeloops.ai/changelog.md) ([JSON](https://codeloops.ai/changelog.json))
 - [Everything in one file](https://codeloops.ai/llms-full.txt)
 - [Source](https://github.com/silvabyte/codeloops), MIT
