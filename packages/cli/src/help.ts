@@ -52,7 +52,7 @@ Common flags: --tenant T (or CODELOOPS_TENANT) picks a connection, --agent NAME 
 --url, --token (an API key), --json. Passwords: --password P, --password - (stdin), or CODELOOPS_PASSWORD.
 Config: ${"$"}CODELOOPS_CONFIG or ~/.config/codeloops/config.json. Data: ${"$"}CODELOOPS_DATA or ~/.local/share/codeloops.
 
-Help for one command: codeloops help COMMAND (or codeloops COMMAND --help).
+Help for one command: codeloops help COMMAND (or codeloops COMMAND --help). Version: codeloops --version.
 Docs for agents: https://codeloops.ai/llms.txt
 `
 

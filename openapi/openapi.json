@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CodeLoops",
-    "version": "0.2.0",
+    "version": "0.6.0",
     "description": "The session layer for AI agents. Sessions are append-only NDJSON logs scoped by tenant and user. Any agent can save, find, hand off, and pick up a session. Every endpoint is rate limited per client address and may answer 429 RateLimited with a Retry-After header. Agents: start with https://codeloops.ai/llms.txt. A compact text version of this reference is at /docs.md.",
     "license": {
       "name": "MIT",

@@ -23,7 +23,7 @@ describe("REST API", () => {
   test("health is public and reports the version", async () => {
     const response = await server.call("GET", "/health")
     expect(response.status).toBe(200)
-    expect(response.body).toEqual({ ok: true, version: "0.2.0", signup: "invite" })
+    expect(response.body).toEqual({ ok: true, version: "0.6.0", signup: "invite" })
   })
 
   test("the root is an index that points at the docs, not a 404", async () => {
@@ -31,7 +31,7 @@ describe("REST API", () => {
     expect(response.status).toBe(200)
     expect(response.body).toMatchObject({
       name: "CodeLoops",
-      version: "0.2.0",
+      version: "0.6.0",
       links: { docs: "/docs", docsMarkdown: "/docs.md", openapi: "/openapi.json" },
     })
   })

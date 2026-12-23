@@ -22,14 +22,14 @@
     },
     "packages/api": {
       "name": "@codeloops/api",
-      "version": "0.2.0",
+      "version": "0.6.0",
       "dependencies": {
         "effect": "4.2.1",
       },
     },
     "packages/cli": {
       "name": "@codeloops/cli",
-      "version": "0.2.0",
+      "version": "0.6.0",
       "bin": {
         "codeloops": "./src/main.ts",
       },
@@ -41,14 +41,14 @@
     },
     "packages/client": {
       "name": "@codeloops/client",
-      "version": "0.2.0",
+      "version": "0.6.0",
       "dependencies": {
         "@codeloops/api": "workspace:*",
       },
     },
     "packages/server": {
       "name": "@codeloops/server",
-      "version": "0.2.0",
+      "version": "0.6.0",
       "dependencies": {
         "@codeloops/api": "workspace:*",
         "effect": "4.2.1",
@@ -56,7 +56,7 @@
     },
     "packages/web": {
       "name": "@codeloops/web",
-      "version": "0.2.0",
+      "version": "0.6.0",
     },
   },
   "packages": {

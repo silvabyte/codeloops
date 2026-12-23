@@ -451,6 +451,10 @@ export const run = async (argv: ReadonlyArray<string>, io: Io): Promise<number> 
     return 2
   }
   const [command, ...args] = parsed.positionals
+  if (parsed.values.version || command === "version") {
+    io.out(`${VERSION}\n`)
+    return 0
+  }
   if (command === undefined || command === "help") {
     const topic = command === "help" ? args[0] : undefined
     const text = topic === undefined ? HELP : commandHelp(topic)

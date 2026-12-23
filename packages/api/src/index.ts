@@ -51,7 +51,7 @@ import { SIGNATURE_SCHEME, SIGNATURE_WINDOW_SECONDS } from "./signing.ts"
 export * from "./errors.ts"
 export * from "./schema.ts"
 
-export const VERSION = "0.2.0"
+export const VERSION = "0.6.0"
 
 /** Where people and agents read about CodeLoops. Used in the spec and the API index. */
 export const LINKS = {

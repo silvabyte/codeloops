@@ -1,6 +1,6 @@
 {
   "name": "@codeloops/server",
-  "version": "0.2.0",
+  "version": "0.6.0",
   "description": "CodeLoops server: append-only NDJSON session store, jq queries, multi-tenant auth, REST.",
   "license": "MIT",
   "author": "Mat Silva / SilvaByte",

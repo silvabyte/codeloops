@@ -1,7 +1,7 @@
 {
   "name": "codeloops",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.6.0",
   "description": "The session layer for AI agents: an append-only NDJSON session registry any agent can write, find, and pick up.",
   "license": "MIT",
   "author": "Mat Silva / SilvaByte",

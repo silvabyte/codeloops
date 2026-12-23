@@ -86,3 +86,26 @@ bunx wrangler pages deploy packages/web/dist --project-name codeloops
 ```
 
 See [packages/web](../packages/web/README.md).
+
+## Releases
+
+Push a tag that matches `package.json` to publish the CLI:
+
+```sh
+git tag v0.6.0 && git push origin v0.6.0
+```
+
+`.github/workflows/release.yml` compiles `codeloops-<os>-<arch>.tar.gz` for
+darwin-arm64, darwin-x64 (ad-hoc signed on macOS), linux-x64, and linux-arm64,
+writes `SHA256SUMS.txt`, tests `scripts/install.sh` against the assets, and
+creates the GitHub release marked latest. Build the same assets locally with
+`bun scripts/release-assets.ts build && bun scripts/release-assets.ts sums`.
+
+`https://codeloops.ai/install.sh` is `scripts/install.sh`, copied into the
+landing page build. It installs the latest release unless `CODELOOPS_VERSION`
+is set.
+
+Homebrew: when the `HOMEBREW_TAP_TOKEN` secret (a token that can push to
+`silvabyte/homebrew-tap`) is set, the workflow also writes
+`Formula/codeloops.rb` there, so `brew install silvabyte/tap/codeloops` works.
+Without the secret it skips that step.
