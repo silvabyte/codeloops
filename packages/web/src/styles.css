@@ -644,59 +644,173 @@ h3 {
   color: var(--muted);
 }
 
-.steps {
+/* Hand off and pick up demo */
+
+.flow {
+  display: grid;
+  grid-template-columns: minmax(12rem, 0.32fr) minmax(0, 1fr);
+  gap: clamp(20px, 3vw, 40px);
+  align-items: start;
+  padding-top: 48px;
+  border-top: 1.5px solid var(--fog-deep);
+}
+
+.flow__intro h3,
+.selfhost__intro h3 {
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  line-height: 1.05;
+  margin-bottom: 0.4em;
+}
+
+.flow__intro p,
+.selfhost__intro p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.flow__replay {
+  display: none;
+  margin-top: 16px;
+  padding: 0.4em 1em;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: 600 0.85rem var(--sans);
+  cursor: pointer;
+}
+
+.flow.is-animated .flow__replay {
+  display: inline-block;
+}
+
+.flow__steps {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(20px, 3vw, 40px);
+  gap: clamp(28px, 4vw, 56px);
   margin: 0;
   padding: 0;
   list-style: none;
-  counter-reset: step;
 }
 
-.steps li {
-  counter-increment: step;
+.flow__step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 
-.steps h3 {
-  font-size: 1.3rem;
-  margin-bottom: 0.5em;
+/* The session in flight between the two agents. */
+.flow__step + .flow__step::before {
+  content: "ses_7Kq2";
+  position: absolute;
+  z-index: 1;
+  top: 58%;
+  left: calc(-1 * clamp(28px, 4vw, 56px) / 2);
+  padding: 3px 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--scrap);
+  color: var(--ink);
+  font: 600 0.68rem var(--mono);
+  transform: translate(-50%, -50%);
+  transition:
+    transform 0.6s ease,
+    opacity 0.3s ease;
 }
 
-.steps h3::before {
-  content: counter(step) ". ";
-  color: var(--loop);
+.flow.is-animated[data-stage="handoff"] .flow__step + .flow__step::before {
+  opacity: 0;
+  transform: translate(-150%, -50%);
 }
 
-.steps p {
-  margin: 0 0 0.6em;
+.flow.is-animated[data-stage="send"] .flow__step + .flow__step::before {
+  transform: translate(-50%, -50%) scale(1.15);
+}
+
+.flow__label {
+  margin: 0 0 12px;
   color: var(--muted);
 }
 
-.steps blockquote {
-  margin: 0 0 0.8em;
-  padding-left: 14px;
-  border-left: 3px solid var(--loop);
-  font-weight: 500;
+.flow__label b {
+  color: var(--ink);
 }
 
-.steps pre {
+.flow__win {
+  flex: 1;
+  display: grid;
+  grid-template-rows: auto 1fr;
   margin: 0;
-  padding: 14px 16px;
-  border-radius: 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 12px;
   background: var(--ink);
-  color: var(--fog);
-  font-size: 0.78rem;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  box-shadow: 6px 6px 0 var(--ink);
+  overflow: hidden;
+  transition: box-shadow 0.3s ease;
 }
 
-.start__more {
-  max-width: 48rem;
-  margin: 48px 0 0;
+.flow__step.is-live .flow__win,
+.flow:not(.is-animated) .flow__win,
+.flow[data-stage="done"] .flow__win {
+  box-shadow: 6px 6px 0 var(--loop);
+}
+
+.flow__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1.5px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 0.85rem var(--sans);
+}
+
+.flow__bar svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.flow__bar small {
+  margin-left: auto;
+  font: 400 0.75rem var(--mono);
   color: var(--muted);
+}
+
+.flow__body {
+  grid-area: 2 / 1;
+  padding: 14px 16px 6px;
+  color: var(--fog);
+  font: 0.8rem / 1.55 var(--mono);
+}
+
+.flow__ghost {
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Self-hosting */
+
+.selfhost {
+  display: grid;
+  grid-template-columns: minmax(12rem, 0.32fr) minmax(0, 1fr);
+  gap: clamp(20px, 3vw, 40px);
+  align-items: start;
+  margin-top: 64px;
+  padding-top: 48px;
+  border-top: 1.5px solid var(--fog-deep);
+}
+
+.selfhost .tabs {
+  max-width: none;
+  margin-bottom: 0;
+}
+
+.tabs__note code {
+  color: var(--ink);
 }
 
 /* Paste-to-agent line in the hero */
@@ -849,10 +963,6 @@ html:not(.js) .tabs__pane + .tabs__pane {
   position: absolute;
   top: 10px;
   right: 10px;
-}
-
-.start__more b {
-  font-weight: 600;
 }
 
 /* Verify */
@@ -1306,7 +1416,9 @@ html:not(.js) .scenes {
     font-size: 0.75rem;
   }
 
-  .steps,
+  .flow,
+  .flow__steps,
+  .selfhost,
   .fits__list li,
   .faq dl,
   .verify,
@@ -1317,6 +1429,15 @@ html:not(.js) .scenes {
 
   .works__list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .flow__step + .flow__step::before {
+    top: calc(-1 * clamp(28px, 4vw, 56px) / 2);
+    left: 50%;
+  }
+
+  .flow.is-animated[data-stage="handoff"] .flow__step + .flow__step::before {
+    transform: translate(-50%, -150%);
   }
 
   .paste {
